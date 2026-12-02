@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 const CompareContext = createContext(null);
 const STORAGE_KEY = "shopgenius_compare_products";
@@ -43,7 +43,7 @@ export function CompareProvider({ children }) {
 
   const clearCompare = () => setCompareItems([]);
 
-  const value = useMemo(() => ({
+  const value = {
     compareItems,
     compareCount: compareItems.length,
     addToCompare,
@@ -52,7 +52,7 @@ export function CompareProvider({ children }) {
     isInCompare: (productId) =>
       compareItems.some((item) => String(item._id || item.id) === String(productId)),
     maxCompare: MAX_COMPARE
-  }), [compareItems]);
+  };
 
   return <CompareContext.Provider value={value}>{children}</CompareContext.Provider>;
 }
