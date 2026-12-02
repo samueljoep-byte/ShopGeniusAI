@@ -26,11 +26,15 @@ export default function ProductImage({
     return (
       <div
         role="img"
-        aria-label={`${alt} photo coming soon`}
-        className={`${className} flex flex-col items-center justify-center gap-2 bg-white text-slate-300`}
+        aria-label={`${alt} image unavailable`}
+        className={`${className} flex items-center justify-center bg-gradient-to-br from-slate-50 via-white to-slate-100`}
       >
-        <span className="text-5xl" aria-hidden="true">{getCategoryIcon(category)}</span>
-        <span className="text-xs font-medium tracking-wide text-slate-400">PHOTO COMING SOON</span>
+        <span
+          className="flex h-20 w-20 items-center justify-center rounded-3xl border border-slate-100 bg-white text-5xl shadow-sm"
+          aria-hidden="true"
+        >
+          {getCategoryIcon(category)}
+        </span>
       </div>
     );
   }
@@ -43,7 +47,9 @@ export default function ProductImage({
       loading="lazy"
       onLoad={(event) => {
         const { naturalWidth, naturalHeight } = event.currentTarget;
-        const isHd = Math.max(naturalWidth, naturalHeight) >= 720 && Math.min(naturalWidth, naturalHeight) >= 480;
+        const isHd =
+          Math.max(naturalWidth, naturalHeight) >= 720 &&
+          Math.min(naturalWidth, naturalHeight) >= 480;
         if (!isHd) setFailed(true);
       }}
       onError={() => setFailed(true)}
