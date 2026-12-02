@@ -4,7 +4,8 @@ import express from "express";
 import {
   searchProductImages,
   bulkImportDemoProducts,
-  repairProductImages
+  repairProductImages,
+  syncCatalogueSpecifications
 } from "../controllers/productImageController.js";
 
 import {
@@ -32,6 +33,7 @@ router.post(
   authorizeRoles("admin"),
   repairProductImages
 );
+router.post("/specifications/sync", protect, authorizeRoles("admin"), syncCatalogueSpecifications);
 router.get("/:id", getProductById);
 
 // Admin-only bulk import
