@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Link } from "react-router-dom";
 import ProductImage from "../components/ProductImage";
 import { useCompare } from "../context/CompareContext";
