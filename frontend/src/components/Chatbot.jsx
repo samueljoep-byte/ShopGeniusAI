@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { sendChatMessage } from "../services/chatbotService";
 
@@ -9,38 +8,36 @@ export default function Chatbot() {
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      text: "Hi! I'm ShopGenius AI. How can I help you find products today?",
+      text: "Hi! I'm ShopGenius AI. Tell me what you're looking for, your budget, or the features you need. I'll help you explore our products.",
     },
   ]);
 
-  const handleSend = async (e) => {
-    e.preventDefault();
+  const handleSend = async (event) => {
+    event.preventDefault();
 
     const userMessage = message.trim();
     if (!userMessage || loading) return;
 
-    setMessages((prev) => [
-      ...prev,
+    setMessages((current) => [
+      ...current,
       { role: "user", text: userMessage },
     ]);
-
     setMessage("");
     setLoading(true);
 
     try {
       const reply = await sendChatMessage(userMessage);
-
-      setMessages((prev) => [
-        ...prev,
+      setMessages((current) => [
+        ...current,
         { role: "assistant", text: reply },
       ]);
     } catch (error) {
       const errorMessage =
         error.response?.data?.message ||
-        "Unable to contact the AI assistant. Please try again.";
+        "The AI assistant is temporarily unavailable. Please try again shortly.";
 
-      setMessages((prev) => [
-        ...prev,
+      setMessages((current) => [
+        ...current,
         { role: "assistant", text: errorMessage },
       ]);
     } finally {
@@ -51,39 +48,41 @@ export default function Chatbot() {
   return (
     <div className="fixed bottom-5 right-5 z-50">
       {isOpen && (
-        <div className="mb-3 flex h-[500px] w-[350px] max-w-[calc(100vw-40px)] flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl">
-          <div className="flex items-center justify-between bg-indigo-600 p-4 text-white">
+        <section
+          className="mb-3 flex h-[520px] w-[360px] max-w-[calc(100vw-40px)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          aria-label="ShopGenius AI shopping assistant"
+        >
+          <header className="flex items-center justify-between bg-indigo-600 p-4 text-white">
             <div>
               <h3 className="font-bold">ShopGenius AI</h3>
               <p className="text-xs text-indigo-100">
-                Powered by local AI
+                AI shopping assistant · Product-aware
               </p>
             </div>
-
             <button
+              type="button"
               onClick={() => setIsOpen(false)}
-              className="text-xl"
+              className="rounded-lg px-2 text-xl hover:bg-indigo-500"
               aria-label="Close chatbot"
             >
               ×
             </button>
-          </div>
+          </header>
 
-          <div className="flex-1 space-y-3 overflow-y-auto bg-gray-50 p-4">
+          <div
+            className="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4"
+            aria-live="polite"
+          >
             {messages.map((item, index) => (
               <div
-                key={index}
-                className={`flex ${
-                  item.role === "user"
-                    ? "justify-end"
-                    : "justify-start"
-                }`}
+                key={`${item.role}-${index}`}
+                className={`flex ${item.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm ${
+                  className={`max-w-[88%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm leading-relaxed ${
                     item.role === "user"
                       ? "bg-indigo-600 text-white"
-                      : "border bg-white text-gray-800"
+                      : "border border-slate-200 bg-white text-slate-800"
                   }`}
                 >
                   {item.text}
@@ -92,7 +91,7 @@ export default function Chatbot() {
             ))}
 
             {loading && (
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-slate-500" role="status">
                 ShopGenius AI is thinking...
               </p>
             )}
@@ -100,30 +99,33 @@ export default function Chatbot() {
 
           <form
             onSubmit={handleSend}
-            className="flex gap-2 border-t bg-white p-3"
+            className="flex gap-2 border-t border-slate-200 bg-white p-3"
           >
             <input
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Ask about products..."
-              className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              onChange={(event) => setMessage(event.target.value)}
+              placeholder="Ask about products or your budget..."
+              aria-label="Message ShopGenius AI"
+              maxLength={1000}
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
             />
-
             <button
               type="submit"
               disabled={loading || !message.trim()}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Send
             </button>
           </form>
-        </div>
+        </section>
       )}
 
       <button
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="ml-auto flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-2xl text-white shadow-lg hover:bg-indigo-700"
-        aria-label="Open ShopGenius AI"
+        type="button"
+        onClick={() => setIsOpen((current) => !current)}
+        className="ml-auto flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-2xl text-white shadow-lg transition hover:bg-indigo-700"
+        aria-label={isOpen ? "Close ShopGenius AI" : "Open ShopGenius AI"}
+        aria-expanded={isOpen}
       >
         {isOpen ? "×" : "💬"}
       </button>
