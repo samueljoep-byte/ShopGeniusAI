@@ -147,7 +147,8 @@ function App() {
         <p>© 2026 ShopGenius AI. All rights reserved.</p>
       </footer>
 
-     <Chatbot />
+      <CompareBar />
+      <Chatbot />
     </div>
   );
 }
