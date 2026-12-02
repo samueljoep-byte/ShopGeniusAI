@@ -1,4 +1,5 @@
 import RecommendedProducts from "../components/RecommendedProducts";
+import RecentlyViewed from "../components/RecentlyViewed";
 import { Link } from "react-router-dom";
 
 function Home() {
@@ -50,7 +51,7 @@ function Home() {
               </p>
 
               <div className="mt-6 rounded-xl bg-indigo-50 p-4 text-sm font-semibold text-indigo-700">
-                AI recommendations coming soon
+                Discover products selected around your interests
               </div>
 
             </div>
@@ -58,6 +59,8 @@ function Home() {
 
         </div>
       </section>
+
+      <RecentlyViewed />
 
       {/* Features */}
       <section className="mx-auto max-w-7xl px-6 py-20">
