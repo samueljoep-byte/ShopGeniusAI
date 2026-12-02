@@ -2,12 +2,26 @@ import ProductImage from "./ProductImage";
 import { Link } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
+import { useCompare } from "../context/CompareContext";
 
 function ProductCard({ product }) {
   const { addToCart } = useCart();
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
+  const { addToCompare, removeFromCompare, isInCompare } = useCompare();
   const productId = product._id || product.id;
   const saved = isInWishlist(productId);
+  const comparing = isInCompare(productId);
+
+  function handleCompare() {
+    if (comparing) {
+      removeFromCompare(productId);
+      return;
+    }
+    const result = addToCompare(product);
+    if (!result.ok) {
+      alert(result.reason === "limit" ? "You can compare up to 4 products. Remove one to add another." : "This product is already in comparison.");
+    }
+  }
 
   async function handleAddToCart() {
     try {
