@@ -8,6 +8,7 @@ import App from "./App.jsx";
 import { WishlistProvider } from "./context/WishlistContext";
 import { store } from "./app/store";
 import { CartProvider } from "./context/CartContext";
+import { CompareProvider } from "./context/CompareContext";
 import { AuthProvider } from "./context/AuthContext";
 
 import "./index.css";
