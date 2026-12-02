@@ -31,8 +31,54 @@ const rows = [
 ["realme Buds T500 Pro","Electronics Gadgets","realme",3199,"True wireless earbuds with active noise cancellation."],
 ["Samsung Galaxy Buds Core","Electronics Gadgets","Samsung",1999,"Compact Samsung true wireless earbuds."]
 ];
+
+const verifiedSpecs = {
+  "Motorola Edge 70 Pro+": {
+    display: "6.8-inch Extreme AMOLED, 2772 × 1272, up to 144Hz",
+    processor: "MediaTek Dimensity 8500 Extreme",
+    memory: "12GB LPDDR5X",
+    storage: "256GB UFS 4.1",
+    rearCamera: "50MP main + 50MP 3.5× periscope + 50MP ultra-wide",
+    frontCamera: "50MP autofocus",
+    battery: "6,500mAh silicon-carbon",
+    charging: "90W wired, 15W wireless",
+    protection: "IP68/IP69, MIL-STD-810H",
+    operatingSystem: "Android 16",
+    source: "https://www.motorola.in/smartphones-motorola-edge-70-pro-plus/p?skuId=677"
+  },
+  "ASUS ProArt P14 (2026)": {
+    display: "14-inch 3K OLED (2880 × 1800), 120Hz, touch",
+    processor: "NVIDIA RTX Spark N1X, 18-core CPU",
+    graphics: "NVIDIA Blackwell, 5120-core GPU",
+    memory: "24GB LPDDR5X",
+    storage: "1TB PCIe 4.0 NVMe SSD",
+    battery: "90Wh",
+    connectivity: "Wi-Fi 7, Bluetooth 5.4",
+    weight: "1.48kg",
+    operatingSystem: "Windows 11 Home",
+    source: "https://www.asus.com/in/laptops/for-creators/proart/proart-p14-h7407/techspec/"
+  },
+  "Noise ColorFit Pro 6 Smartwatch": {
+    display: "1.85-inch AMOLED, 390 × 450",
+    connectivity: "Bluetooth 5.3",
+    battery: "Up to 7 days typical use",
+    waterResistance: "IP68",
+    sensors: "Heart rate, SpO2",
+    compatibility: "iOS 17+ / Android 9+",
+    charging: "Up to 2 hours",
+    source: "https://www.gonoise.com/products/noise-colorfit-pro-6-smart-watch"
+  }
+};
+
+const officialImages = {
+  "Noise ColorFit Pro 6 Smartwatch": "https://www.gonoise.com/cdn/shop/files/Artboard_16.webp?v=1773139487&width=1200"
+};
+
 export default rows.map(([name,category,brand,price,description],index)=>({
- name,category,brand,price,
- description:`${description} Reference catalogue price checked 02 December 2026; actual retailer prices and availability may vary.`,
- stock:8+(index%13),rating:0,image:"",isActive:true
+  name,category,brand,price,
+  description:`${description} Reference catalogue price checked 02 December 2026; actual retailer prices and availability may vary.`,
+  specifications: verifiedSpecs[name] || {},
+  image: officialImages[name] || "",
+  ...(officialImages[name] ? { imageAttribution: { photographer: "Noise official product gallery", license: "Manufacturer product image", licenseUrl: "", sourceUrl: verifiedSpecs[name].source } } : {}),
+  stock:8+(index%13),rating:0,isActive:true
 }));
