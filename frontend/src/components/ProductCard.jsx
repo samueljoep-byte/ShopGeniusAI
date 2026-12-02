@@ -37,34 +37,38 @@ function ProductCard({ product }) {
   }
 
   return (
-    <article className="relative overflow-hidden rounded-xl bg-white shadow-sm transition hover:shadow-lg">
+    <article className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl">
       <button
         onClick={handleWishlist}
         aria-label={saved ? "Remove from wishlist" : "Add to wishlist"}
-        className="absolute right-3 top-3 z-10 rounded-full bg-white p-2 text-xl shadow"
+        className="absolute right-3 top-3 z-10 rounded-full bg-white/95 p-2 text-xl shadow-md transition hover:scale-110"
       >
         {saved ? "❤️" : "🤍"}
       </button>
 
-      <Link to={`/products/${productId}`}>
-       <ProductImage
-         src={product.image}
-         alt={product.name}
-         className="h-56 w-full object-cover"
-       />
+      <Link to={`/products/${productId}`} className="flex flex-1 flex-col">
+        <div className="flex h-64 w-full items-center justify-center overflow-hidden bg-slate-50 p-5 sm:h-72">
+          <ProductImage
+            src={product.image}
+            alt={product.name}
+            className="h-full w-full object-contain object-center"
+          />
+        </div>
 
-        <div className="p-4">
-          <p className="text-sm text-gray-500">{product.category}</p>
+        <div className="flex flex-1 flex-col p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            {product.category}
+          </p>
 
-          <h2 className="mt-1 font-semibold">
+          <h2 className="mt-2 line-clamp-2 min-h-12 font-semibold leading-6 text-slate-900">
             {product.name}
           </h2>
 
-          <p className="mt-2 font-bold text-indigo-600">
-            ₹{product.price}
+          <p className="mt-3 font-bold text-indigo-600">
+            ₹{Number(product.price || 0).toLocaleString("en-IN")}
           </p>
 
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-1 text-sm text-slate-500">
             ⭐ {product.rating || 0}/5
           </p>
         </div>
@@ -73,7 +77,7 @@ function ProductCard({ product }) {
       <div className="px-4 pb-4">
         <button
           onClick={handleAddToCart}
-          className="w-full rounded-lg bg-indigo-600 py-2 font-medium text-white hover:bg-indigo-700"
+          className="w-full rounded-lg bg-indigo-600 py-2.5 font-medium text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
         >
           Add to Cart
         </button>
