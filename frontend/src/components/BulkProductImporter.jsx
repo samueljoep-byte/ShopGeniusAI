@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { bulkImportProducts, repairProductImages } from "../services/productService";
+import { bulkImportProducts, repairProductImages, syncCatalogueSpecifications } from "../services/productService";
 
 export default function BulkProductImporter({ onComplete }) {
   const [loading,setLoading]=useState(false);
   const [repairing,setRepairing]=useState(false);
+  const [syncingSpecs,setSyncingSpecs]=useState(false);
+  const [specResult,setSpecResult]=useState(null);
   const [error,setError]=useState("");
   const [result,setResult]=useState(null);
   const [repairResult,setRepairResult]=useState(null);
 
-  async function handleImport() {
+  async function handleSyncSpecs() {\n    const confirmed=window.confirm("Update only verified technical specifications and the official Noise smartwatch image for matching existing products? Prices, stock, products and orders will remain unchanged.");\n    if(!confirmed) return;\n    try { setSyncingSpecs(true); setError(""); setSpecResult(null); const response=await syncCatalogueSpecifications(); setSpecResult(response.data); if(onComplete) await onComplete(); }\n    catch(err) { setError(err.response?.data?.message||"Unable to sync product specifications."); }\n    finally { setSyncingSpecs(false); }\n  }\n\n  async function handleImport() {
     const confirmed=window.confirm("Replace the current public catalogue with 30 electronics products? Old products will be deactivated, not permanently deleted. Continue?");
     if(!confirmed) return;
     try {
@@ -39,11 +41,11 @@ export default function BulkProductImporter({ onComplete }) {
 
   return (
     <section className="mb-8 rounded-2xl border border-indigo-200 bg-indigo-50 p-6">
-      <h2 className="text-xl font-bold text-slate-900">Product Catalogue Images</h2>
+      <h2 className="text-xl font-bold text-slate-900">Product Photos & Specifications</h2>
       <p className="mt-2 text-sm leading-6 text-slate-600">
         Search Wikimedia Commons for close product-model matches. Only reliable name matches are saved. Products without a suitable photo keep a clean white placeholder instead of showing an unrelated image.
       </p>
-      <button type="button" onClick={handleRepair} disabled={repairing||loading} className="mt-5 rounded-lg bg-emerald-600 px-6 py-3 font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
+      <button type="button" onClick={handleSyncSpecs} disabled={syncingSpecs||repairing||loading} className="mt-5 mr-3 rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">\n        {syncingSpecs?"Updating specifications...":"Update Product Specifications"}\n      </button>\n      {specResult&&<p className="mt-3 rounded-lg bg-white p-3 text-sm text-slate-700">{specResult.updated} existing products updated with verified specifications/image metadata. Prices, stock and orders unchanged.</p>}\n      <button type="button" onClick={handleRepair} disabled={repairing||loading||syncingSpecs} className="mt-5 rounded-lg bg-emerald-600 px-6 py-3 font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
         {repairing?"Searching and updating photos...":"Find & Update Product Photos"}
       </button>
       {repairing&&<p className="mt-3 text-sm text-slate-600">Searching up to 30 products. Please keep this page open.</p>}
@@ -66,7 +68,7 @@ export default function BulkProductImporter({ onComplete }) {
       <p className="mt-2 text-sm leading-6 text-slate-600">
         Replace the catalogue with 30 India-market electronics products: 10 smartphones, 8 laptops and 12 gadgets. Old products are deactivated, not permanently deleted, preserving existing order history.
       </p>
-      <button type="button" onClick={handleImport} disabled={loading||repairing} className="mt-4 rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+      <button type="button" onClick={handleImport} disabled={loading||repairing||syncingSpecs} className="mt-4 rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
         {loading?"Replacing catalogue...":"Replace with 30 Electronics Products"}
       </button>
       {error&&<p className="mt-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">{error}</p>}
