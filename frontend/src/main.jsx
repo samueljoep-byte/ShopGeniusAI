@@ -20,7 +20,9 @@ createRoot(document.getElementById("root")).render(
         <AuthProvider>
             <WishlistProvider>
           <CartProvider>
-            <App />
+            <CompareProvider>
+              <App />
+            </CompareProvider>
           </CartProvider>
            </WishlistProvider>
         </AuthProvider>
