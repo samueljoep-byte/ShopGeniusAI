@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { bulkImportProducts } from "../services/productService";
+import { bulkImportProducts, repairProductImages } from "../services/productService";
 
 export default function BulkProductImporter({ onComplete }) {
   const [loading,setLoading]=useState(false);
+  const [repairing,setRepairing]=useState(false);
   const [error,setError]=useState("");
   const [result,setResult]=useState(null);
+  const [repairResult,setRepairResult]=useState(null);
 
   async function handleImport() {
-    const confirmed=window.confirm("Replace the current public catalogue with 30 electronics products (10 mobiles, 8 laptops and 12 gadgets)? Old products will be deactivated, not permanently deleted, preserving existing order history. Continue?");
+    const confirmed=window.confirm("Replace the current public catalogue with 30 electronics products? Old products will be deactivated, not permanently deleted. Continue?");
     if(!confirmed) return;
     try {
       setLoading(true); setError(""); setResult(null);
@@ -19,16 +21,54 @@ export default function BulkProductImporter({ onComplete }) {
     } finally { setLoading(false); }
   }
 
+  async function handleRepair() {
+    const confirmed=window.confirm("Search for close product-model photo matches and update only product images. Products, prices, stock and orders will not be changed. Products without a reliable match will keep the clean white placeholder. Continue?");
+    if(!confirmed) return;
+    try {
+      setRepairing(true); setError(""); setRepairResult(null);
+      const response=await repairProductImages({limit:30,page:1});
+      setRepairResult(response);
+      if(onComplete) await onComplete();
+    } catch(err) {
+      setError(err.response?.data?.message||"Unable to repair product photos. Check backend logs.");
+    } finally { setRepairing(false); }
+  }
+
+  const updatedCount=repairResult?.results?.filter(item=>item.status==="updated").length||0;
+  const skippedCount=repairResult?.results?.filter(item=>item.status==="skipped").length||0;
+
   return (
     <section className="mb-8 rounded-2xl border border-indigo-200 bg-indigo-50 p-6">
-      <h2 className="text-xl font-bold text-slate-900">Replace Product Catalogue</h2>
+      <h2 className="text-xl font-bold text-slate-900">Product Catalogue Images</h2>
       <p className="mt-2 text-sm leading-6 text-slate-600">
-        Replace the current catalogue with 30 India-market electronics products: 10 smartphones, 8 laptops and 12 gadgets. The importer searches Wikimedia Commons for matching photos and records available image attribution. Old products are deactivated only after the replacement catalogue saves.
+        Search Wikimedia Commons for close product-model matches. Only reliable name matches are saved. Products without a suitable photo keep a clean white placeholder instead of showing an unrelated image.
       </p>
-      <button type="button" onClick={handleImport} disabled={loading} className="mt-5 rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
-        {loading?"Replacing catalogue and finding photos...":"Replace with 30 Electronics Products"}
+      <button type="button" onClick={handleRepair} disabled={repairing||loading} className="mt-5 rounded-lg bg-emerald-600 px-6 py-3 font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
+        {repairing?"Searching and updating photos...":"Find & Update Product Photos"}
       </button>
-      {loading&&<p className="mt-3 text-sm text-slate-600">Photo matching may take a few minutes. Keep this page open.</p>}
+      {repairing&&<p className="mt-3 text-sm text-slate-600">Searching up to 30 products. Please keep this page open.</p>}
+      {repairResult&&(
+        <div className="mt-4 rounded-lg bg-white p-4">
+          <p className="font-semibold text-slate-900">Photo search completed</p>
+          <p className="mt-2 text-sm text-slate-600">{updatedCount} photos updated · {skippedCount} products kept their white placeholder.</p>
+          {repairResult.results?.filter(item=>item.status!=="updated").length>0&&(
+            <details className="mt-3">
+              <summary className="cursor-pointer text-sm font-medium text-slate-700">Products needing a verified photo</summary>
+              <ul className="mt-2 list-inside list-disc text-sm text-slate-600">
+                {repairResult.results.filter(item=>item.status!=="updated").map(item=><li key={String(item.productId)}>{item.name}</li>)}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+      <div className="my-6 border-t border-indigo-200" />
+      <h3 className="font-semibold text-slate-900">Replace Product Catalogue</h3>
+      <p className="mt-2 text-sm leading-6 text-slate-600">
+        Replace the catalogue with 30 India-market electronics products: 10 smartphones, 8 laptops and 12 gadgets. Old products are deactivated, not permanently deleted, preserving existing order history.
+      </p>
+      <button type="button" onClick={handleImport} disabled={loading||repairing} className="mt-4 rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+        {loading?"Replacing catalogue...":"Replace with 30 Electronics Products"}
+      </button>
       {error&&<p className="mt-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">{error}</p>}
       {result&&(
         <div className="mt-5 rounded-lg bg-white p-4">
@@ -36,9 +76,8 @@ export default function BulkProductImporter({ onComplete }) {
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div><p className="text-2xl font-bold">{result.imported}</p><p className="text-xs text-slate-500">New catalogue products</p></div>
             <div><p className="text-2xl font-bold">{result.deactivated}</p><p className="text-xs text-slate-500">Old products deactivated</p></div>
-            <div><p className="text-2xl font-bold">{result.withoutPhoto}</p><p className="text-xs text-slate-500">Products without matched photos</p></div>
+            <div><p className="text-2xl font-bold">{result.withoutPhoto}</p><p className="text-xs text-slate-500">Without matched photos</p></div>
           </div>
-          {result.productsWithoutPhoto?.length>0&&<details className="mt-4"><summary className="cursor-pointer text-sm font-medium">Products still needing photos</summary><ul className="mt-2 list-inside list-disc text-sm text-amber-700">{result.productsWithoutPhoto.map(name=><li key={name}>{name}</li>)}</ul></details>}
         </div>
       )}
     </section>
