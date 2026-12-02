@@ -44,3 +44,10 @@ export async function repairProductImages({ limit = 30, page = 1 } = {}) {
   });
   return response.data;
 }
+
+ 
+// Sync only verified specification/image metadata into existing catalogue records.
+export async function syncCatalogueSpecifications() {
+  const response = await api.post("/products/specifications/sync");
+  return response.data;
+}
