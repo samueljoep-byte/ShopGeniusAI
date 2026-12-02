@@ -1,26 +1,12 @@
 import { useEffect, useState } from "react";
 
-const FALLBACK_IMAGES = {
-  mobile:
-    "https://images.unsplash.com/photo-1512941937669-90a1b58e7e9?auto=format&fit=crop&w=900&q=85",
-  laptop:
-    "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85",
-  gadget:
-    "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=85",
-};
-
-function getFallbackImage(category = "") {
-  const value = String(category).toLowerCase();
-  if (value.includes("mobile") || value.includes("phone")) return FALLBACK_IMAGES.mobile;
-  if (value.includes("laptop") || value.includes("computer")) return FALLBACK_IMAGES.laptop;
-  return FALLBACK_IMAGES.gadget;
-}
-
-function getFallbackIcon(category = "") {
+function getCategoryIcon(category = "") {
   const value = String(category).toLowerCase();
   if (value.includes("mobile") || value.includes("phone")) return "📱";
   if (value.includes("laptop") || value.includes("computer")) return "💻";
-  return "🎧";
+  if (value.includes("watch")) return "⌚";
+  if (value.includes("audio") || value.includes("earbud")) return "🎧";
+  return "🔌";
 }
 
 export default function ProductImage({
@@ -30,37 +16,32 @@ export default function ProductImage({
   className = "",
   ...props
 }) {
-  const [useFallback, setUseFallback] = useState(!src);
-  const [fallbackFailed, setFallbackFailed] = useState(false);
-  const fallbackSrc = getFallbackImage(category);
+  const [failed, setFailed] = useState(!src);
 
   useEffect(() => {
-    setUseFallback(!src);
-    setFallbackFailed(false);
-  }, [src, category]);
+    setFailed(!src);
+  }, [src]);
 
-  if (fallbackFailed) {
+  if (failed) {
     return (
       <div
         role="img"
-        aria-label={`${alt} image unavailable`}
-        className={`${className} flex items-center justify-center rounded-lg bg-slate-100 text-5xl`}
+        aria-label={`${alt} photo coming soon`}
+        className={`${className} flex flex-col items-center justify-center gap-2 bg-white text-slate-300`}
       >
-        {getFallbackIcon(category)}
+        <span className="text-5xl" aria-hidden="true">{getCategoryIcon(category)}</span>
+        <span className="text-xs font-medium tracking-wide text-slate-400">PHOTO COMING SOON</span>
       </div>
     );
   }
 
   return (
     <img
-      src={useFallback ? fallbackSrc : src}
+      src={src}
       alt={alt}
       className={className}
       loading="lazy"
-      onError={() => {
-        if (!useFallback) setUseFallback(true);
-        else setFallbackFailed(true);
-      }}
+      onError={() => setFailed(true)}
       {...props}
     />
   );
