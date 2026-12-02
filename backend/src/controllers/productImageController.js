@@ -18,8 +18,10 @@ function scoreImage(title,name) {
   const text=normalize(title), words=tokens(name);
   if(!words.length||REJECT_WORDS.some(word=>text.includes(word))) return 0;
   const matched=words.filter(word=>text.includes(word));
-  if(matched.length<(words.length>=2?2:1)) return 0;
-  return matched.length/words.length;
+  // Accept only close product-name matches; avoid unrelated category-level photos.
+  const score=matched.length/words.length;
+  if(matched.length<2||score<0.85) return 0;
+  return score;
 }
 async function searchCommons(query) {
   const params=new URLSearchParams({action:"query",generator:"search",gsrsearch:query,gsrnamespace:"6",gsrsort:"relevance",gsrlimit:"20",prop:"imageinfo",iiprop:"url|extmetadata",iiurlwidth:"600",format:"json"});
