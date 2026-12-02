@@ -152,3 +152,24 @@ export async function repairProductImages(req,res,next) {
     return res.status(200).json({success:true,mode:dryRun?"PREVIEW ONLY":"DATABASE UPDATE",page,limit,totalProducts:total,totalPages:Math.ceil(total/limit),processed:results.length,results});
   } catch(error) { next(error); }
 }
+
+
+export async function syncCatalogueSpecifications(req,res,next) {
+  try {
+    const results=[];
+    for (const item of demoProducts) {
+      const fields={specifications:item.specifications||{}};
+      if (item.image) {
+        fields.image=item.image;
+        fields.imageAttribution=item.imageAttribution||{};
+      }
+      const updated=await Product.updateOne({name:item.name,isActive:true},{$set:fields});
+      if (updated.matchedCount) results.push({name:item.name,status:"updated"});
+    }
+    return res.status(200).json({
+      success:true,
+      message:"Verified specifications and official product images synced. Prices, stock, orders and product records were not changed.",
+      data:{updated:results.length,products:results}
+    });
+  } catch(error) { next(error); }
+}
