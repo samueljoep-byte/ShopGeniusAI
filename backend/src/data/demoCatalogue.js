@@ -46,6 +46,29 @@ const verifiedSpecs = {
     operatingSystem: "Android 16",
     source: "https://www.motorola.in/smartphones-motorola-edge-70-pro-plus/p?skuId=677"
   },
+  "iPhone 18 Pro": {
+    display: "6.3-inch Super Retina XDR OLED, 2622 × 1206, ProMotion up to 120Hz",
+    processor: "Apple A20 Pro",
+    storage: "256GB / 512GB / 1TB / 2TB",
+    rearCamera: "48MP main + 48MP ultra-wide + 48MP 4× telephoto",
+    frontCamera: "18MP Center Stage",
+    battery: "Up to 34 hours video playback (Apple rating)",
+    protection: "IP68",
+    connectivity: "5G, Wi-Fi 7, Bluetooth 6",
+    operatingSystem: "iOS 27",
+    source: "https://www.apple.com/in/iphone-18-pro/specs/"
+  },
+  "Moto G37 Power": {
+    display: "6.7-inch LCD, HD+ 1604 × 720, up to 120Hz",
+    processor: "MediaTek Dimensity 6400, 6nm",
+    memory: "8GB RAM variant listed; 4GB variants also available",
+    storage: "64GB / 128GB, microSD expansion up to 1TB",
+    rearCamera: "50MP main camera",
+    battery: "7,000mAh",
+    charging: "30W TurboPower",
+    protection: "IP64, MIL-STD-810H, Gorilla Glass 7i",
+    source: "https://www.motorola.in/smartphones-moto-g37-power/p"
+  },
   "ASUS ProArt P14 (2026)": {
     display: "14-inch 3K OLED (2880 × 1800), 120Hz, touch",
     processor: "NVIDIA RTX Spark N1X, 18-core CPU",
