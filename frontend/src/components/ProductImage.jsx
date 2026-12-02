@@ -41,7 +41,13 @@ export default function ProductImage({
       alt={alt}
       className={className}
       loading="lazy"
-      onLoad={(event) => {\n        const { naturalWidth, naturalHeight } = event.currentTarget;\n        const isHd = Math.max(naturalWidth, naturalHeight) >= 720 && Math.min(naturalWidth, naturalHeight) >= 480;\n        if (!isHd) setFailed(true);\n      }}\n      onError={() => setFailed(true)}\n      decoding="async"
+      onLoad={(event) => {
+        const { naturalWidth, naturalHeight } = event.currentTarget;
+        const isHd = Math.max(naturalWidth, naturalHeight) >= 720 && Math.min(naturalWidth, naturalHeight) >= 480;
+        if (!isHd) setFailed(true);
+      }}
+      onError={() => setFailed(true)}
+      decoding="async"
       {...props}
     />
   );
