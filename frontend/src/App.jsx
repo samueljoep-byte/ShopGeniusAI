@@ -20,6 +20,8 @@ import Chatbot from "./components/Chatbot";
 import AdminAnalytics from "./pages/AdminAnalytics";
 import AdminCustomers from "./pages/AdminCustomers";
 import AdminReturns from "./pages/AdminReturns";
+import ComparePage from "./pages/ComparePage";
+import CompareBar from "./components/CompareBar";
 
 import { useCart } from "./context/CartContext";
 
@@ -43,6 +45,7 @@ function App() {
   }
 />
         <Route path="/products" element={<Products />} />
+        <Route path="/compare" element={<ComparePage />} />
            <Route
   path="/checkout"
   element={
