@@ -158,11 +158,13 @@ export async function syncCatalogueSpecifications(req,res,next) {
   try {
     const results=[];
     for (const item of demoProducts) {
-      const fields={specifications:item.specifications||{}};
+      const fields={};
+      if (item.specifications && Object.keys(item.specifications).length) fields.specifications=item.specifications;
       if (item.image) {
         fields.image=item.image;
         fields.imageAttribution=item.imageAttribution||{};
       }
+      if (!Object.keys(fields).length) continue;
       const updated=await Product.updateOne({name:item.name,isActive:true},{$set:fields});
       if (updated.matchedCount) results.push({name:item.name,status:"updated"});
     }
