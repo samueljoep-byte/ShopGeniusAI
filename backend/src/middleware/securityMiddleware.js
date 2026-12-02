@@ -1,4 +1,3 @@
-
 import rateLimit from "express-rate-limit";
 
 // General API rate limiter
@@ -22,6 +21,18 @@ export const authLimiter = rateLimit({
   message: {
     success: false,
     message: "Too many authentication attempts. Try again later.",
+  },
+});
+
+// Public AI endpoint: limits provider usage and abuse.
+export const chatbotLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 15,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "You have sent too many AI messages. Please try again in a few minutes.",
   },
 });
 
