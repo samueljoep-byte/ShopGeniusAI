@@ -5,13 +5,7 @@ import { useWishlist } from "../context/WishlistContext";
 
 function ProductCard({ product }) {
   const { addToCart } = useCart();
-
-  const {
-    addToWishlist,
-    removeFromWishlist,
-    isInWishlist
-  } = useWishlist();
-
+  const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
   const productId = product._id || product.id;
   const saved = isInWishlist(productId);
 
@@ -26,11 +20,8 @@ function ProductCard({ product }) {
 
   async function handleWishlist() {
     try {
-      if (saved) {
-        await removeFromWishlist(productId);
-      } else {
-        await addToWishlist(product);
-      }
+      if (saved) await removeFromWishlist(productId);
+      else await addToWishlist(product);
     } catch (error) {
       alert(error.response?.data?.message || error.message);
     }
@@ -51,6 +42,7 @@ function ProductCard({ product }) {
           <ProductImage
             src={product.image}
             alt={product.name}
+            category={product.category}
             className="h-full w-full object-contain object-center"
           />
         </div>
@@ -59,18 +51,13 @@ function ProductCard({ product }) {
           <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
             {product.category}
           </p>
-
           <h2 className="mt-2 line-clamp-2 min-h-12 font-semibold leading-6 text-slate-900">
             {product.name}
           </h2>
-
           <p className="mt-3 font-bold text-indigo-600">
             ₹{Number(product.price || 0).toLocaleString("en-IN")}
           </p>
-
-          <p className="mt-1 text-sm text-slate-500">
-            ⭐ {product.rating || 0}/5
-          </p>
+          <p className="mt-1 text-sm text-slate-500">⭐ {product.rating || 0}/5</p>
         </div>
       </Link>
 
