@@ -4,7 +4,7 @@ import {
   register,
   login,
   getMe,
-  logout,
+  logout
 } from "../controllers/authController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
@@ -15,6 +15,8 @@ const router = express.Router();
 router.post("/register", authLimiter, register);
 router.post("/login", authLimiter, login);
 router.get("/me", protect, getMe);
-router.post("/logout", protect, logout);
+
+// Logout must work even when the access token has expired or is invalid.
+router.post("/logout", logout);
 
 export default router;
