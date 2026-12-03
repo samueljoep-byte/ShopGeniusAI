@@ -37,16 +37,13 @@ const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
   .map((origin) => origin.trim().replace(/\/$/, ""))
   .filter(Boolean);
 
-// Security headers
+const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+
 app.use(helmet());
 
-// CORS must run before rate limiting and routes so browser clients
-// receive the correct CORS headers on successful and error responses.
 app.use(
   cors({
     origin(origin, callback) {
-      // Requests without an Origin header are typically server-to-server
-      // or local health checks; browser origins must be explicitly allowed.
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
@@ -60,23 +57,33 @@ app.use(
   })
 );
 
-// Request logging
-app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
+// For cookie-authenticated browser requests, verify the Origin header on
+// state-changing methods. This is a CSRF defense alongside SameSite cookies.
+// Non-browser requests without an Origin header remain supported.
+app.use((req, res, next) => {
+  const origin = req.get("Origin");
 
-// Parse request bodies once, with a clear payload limit.
+  if (
+    origin &&
+    !safeMethods.has(req.method.toUpperCase()) &&
+    !allowedOrigins.includes(origin.replace(/\/$/, ""))
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: "Request origin is not allowed"
+    });
+  }
+
+  return next();
+});
+
+app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
-
-// Cookies are required by the access-token authentication middleware.
 app.use(cookieParser());
-
-// Sanitize parsed request data before it reaches route handlers.
 app.use(sanitizeMongo);
-
-// Apply the general API rate limit after CORS and parsing middleware.
 app.use(apiLimiter);
 
-// API routes
 app.use("/api/v1", healthRoutes);
 app.use("/api/v1/products", productRoutes);
 app.use("/api/v1/auth", authRoutes);
@@ -96,7 +103,6 @@ app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/returns", returnRoutes);
 app.use("/api/v1/inventory", inventoryRoutes);
 
-// Unknown routes and centralized errors must remain last.
 app.use(notFound);
 app.use(errorHandler);
 
