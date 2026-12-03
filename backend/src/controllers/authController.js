@@ -7,15 +7,25 @@ import {
 
 const COOKIE_NAME = "accessToken";
 
-const cookieOptions = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "lax",
-  path: "/",
-  maxAge: 24 * 60 * 60 * 1000
-};
+function getCookieOptions() {
+  const isProduction = process.env.NODE_ENV === "production";
+
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    // The frontend and API are hosted on different sites in production.
+    // The API also validates Origin on browser state-changing requests.
+    sameSite: isProduction ? "none" : "lax",
+    path: "/",
+    maxAge: 24 * 60 * 60 * 1000
+  };
+}
 
 function createToken(userId) {
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET is not configured");
+  }
+
   return jwt.sign(
     { sub: userId },
     process.env.JWT_SECRET,
@@ -28,7 +38,7 @@ function createToken(userId) {
 function sendUserResponse(res, user, statusCode = 200) {
   const token = createToken(user._id.toString());
 
-  res.cookie(COOKIE_NAME, token, cookieOptions);
+  res.cookie(COOKIE_NAME, token, getCookieOptions());
 
   return res.status(statusCode).json({
     success: true,
@@ -44,7 +54,6 @@ function sendUserResponse(res, user, statusCode = 200) {
   });
 }
 
-// REGISTER
 export async function register(req, res) {
   const validation = registerSchema.safeParse(req.body);
 
@@ -70,7 +79,6 @@ export async function register(req, res) {
   }
 
   // Public registration always creates a customer.
-  // Never accept the role from req.body.
   const user = await User.create({
     name,
     email: email.toLowerCase(),
@@ -80,7 +88,6 @@ export async function register(req, res) {
   return sendUserResponse(res, user, 201);
 }
 
-// LOGIN
 export async function login(req, res) {
   const validation = loginSchema.safeParse(req.body);
 
@@ -116,7 +123,6 @@ export async function login(req, res) {
   return sendUserResponse(res, user);
 }
 
-// CURRENT LOGGED-IN USER
 export async function getMe(req, res) {
   return res.status(200).json({
     success: true,
@@ -131,14 +137,9 @@ export async function getMe(req, res) {
   });
 }
 
-// LOGOUT
 export async function logout(req, res) {
-  res.clearCookie(COOKIE_NAME, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/"
-  });
+  const { maxAge, ...clearOptions } = getCookieOptions();
+  res.clearCookie(COOKIE_NAME, clearOptions);
 
   return res.status(200).json({
     success: true,
