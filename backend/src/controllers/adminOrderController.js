@@ -1,7 +1,7 @@
 
 import mongoose from "mongoose";
 import Order from "../models/Order.js";
-import Product from "../models/Product.js";
+import { releaseOrderInventory } from "../services/inventoryReservationService.js";
 
 // GET ALL CUSTOMER ORDERS
 export const getAllOrders = async (req, res, next) => {
@@ -184,38 +184,31 @@ export const updateOrderStatus = async (req, res, next) => {
         throw error;
       }
 
-      // Restore stock only once when cancelling.
-      if (orderStatus === "cancelled" && !order.stockRestored) {
-        for (const item of order.items) {
-          const result = await Product.updateOne(
-            { _id: item.product },
-            { $inc: { stock: item.quantity } },
-            { session }
-          );
+      if (orderStatus === "cancelled") {
+        const released = await releaseOrderInventory(
+          order,
+          session,
+          "Order cancelled by admin."
+        );
 
-          if (result.matchedCount !== 1) {
-            const error = new Error(
-              `Unable to restore stock for ${item.name}.`
-            );
-            error.statusCode = 409;
-            throw error;
-          }
+        if (!released) {
+          const error = new Error("Inventory was already released or the order changed. Please refresh.");
+          error.statusCode = 409;
+          throw error;
         }
 
-        order.stockRestored = true;
+        updatedOrder = await Order.findById(id).session(session);
+      } else {
+        order.orderStatus = orderStatus;
+        order.statusHistory.push({
+          status: orderStatus,
+          updatedAt: new Date(),
+          note: `Order status changed to ${orderStatus} by admin.`,
+        });
+        await order.save({ session });
+        updatedOrder = order;
       }
 
-      order.orderStatus = orderStatus;
-
-      order.statusHistory.push({
-        status: orderStatus,
-        updatedAt: new Date(),
-        note: `Order status changed to ${orderStatus} by admin.`,
-      });
-
-      await order.save({ session });
-
-      updatedOrder = order;
     });
 
     return res.status(200).json({
