@@ -99,7 +99,7 @@ async function releaseReservedInventory(order, session) {
 }
 
 // Process a captured payment from either checkout verification or webhook.
-async function processCapturedPayment(payment) {
+export async function processCapturedPayment(payment) {
   const session = await mongoose.startSession();
 
   try {
