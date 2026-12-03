@@ -13,18 +13,6 @@ jobs:
   backend:
     name: Backend lint and tests
     runs-on: ubuntu-latest
-    services:
-      mongodb:
-        image: mongo:7.0
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-start-period 10s
-          --health-retries 10
-          --replSet rs0
     env:
       TEST_MONGODB_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
       JWT_SECRET: shopgenius-ci-only-test-secret
@@ -40,30 +28,13 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
+      - name: Start MongoDB replica set
+        uses: supercharge/mongodb-github-action@1.12.1
+        with:
+          mongodb-version: "7.0"
+          mongodb-replica-set: rs0
       - name: Install dependencies
         run: npm ci
-      - name: Initialize MongoDB replica set
-        run: |
-          mongosh "mongodb://127.0.0.1:27017/admin" --quiet --eval '
-            try {
-              rs.status();
-            } catch (error) {
-              rs.initiate({
-                _id: "rs0",
-                members: [{ _id: 0, host: "127.0.0.1:27017" }]
-              });
-            }
-          '
-      - name: Wait for MongoDB primary
-        run: |
-          for attempt in {1..30}; do
-            if mongosh "mongodb://127.0.0.1:27017/admin?replicaSet=rs0" --quiet --eval 'db.hello().isWritablePrimary' | grep -q true; then
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "MongoDB replica set did not become primary."
-          exit 1
       - name: Lint
         run: npm run lint
       - name: Tests
