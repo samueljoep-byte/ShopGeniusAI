@@ -7,6 +7,8 @@ function WishlistPage() {
   const {
     wishlist,
     loading,
+    loadError,
+    refreshWishlist,
     removeFromWishlist,
     clearWishlist
   } = useWishlist();
@@ -49,6 +51,14 @@ function WishlistPage() {
     }
   }
 
+  async function handleRetry() {
+    try {
+      await refreshWishlist();
+    } catch {
+      // The provider exposes the readable error in loadError.
+    }
+  }
+
   if (loading) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-16 text-center">
@@ -84,16 +94,25 @@ function WishlistPage() {
         )}
       </div>
 
-      {actionError && (
+      {(actionError || loadError) && (
         <div
           role="alert"
           className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
         >
-          {actionError}
+          <p>{actionError || loadError}</p>
+          {loadError && (
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="mt-3 rounded-md bg-red-600 px-4 py-2 font-semibold text-white hover:bg-red-700"
+            >
+              Try again
+            </button>
+          )}
         </div>
       )}
 
-      {wishlist.length === 0 ? (
+      {!loadError && wishlist.length === 0 ? (
         <section className="rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-3xl">
             🤍
@@ -111,7 +130,7 @@ function WishlistPage() {
             Explore products
           </Link>
         </section>
-      ) : (
+      ) : wishlist.length > 0 ? (
         <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {wishlist.map((product) => {
             const productId = String(product._id || product.id);
@@ -161,7 +180,7 @@ function WishlistPage() {
             );
           })}
         </section>
-      )}
+      ) : null}
     </main>
   );
 }
