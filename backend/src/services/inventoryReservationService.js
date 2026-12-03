@@ -21,7 +21,9 @@ export async function releaseOrderInventory(order, session, note) {
         inventoryReservedUntil: null,
         stockRestored: true,
         orderStatus: "cancelled",
-        ...(order.paymentStatus === "pending" ? { paymentStatus: "failed" } : {}),
+        ...(order.paymentMethod === "razorpay" && order.paymentStatus === "pending"
+          ? { paymentStatus: "failed" }
+          : {}),
       },
       $push: {
         statusHistory: {
@@ -54,8 +56,8 @@ export async function releaseOrderInventory(order, session, note) {
 }
 
 /**
- * Sweep expired online-payment reservations. Conditional updates inside
- * transactions make this safe if multiple app instances run the worker.
+ * Sweep expired online-payment reservations. Conditional transactional
+ * updates make this safe if multiple app instances run the worker.
  */
 export async function releaseExpiredReservations(batchSize = 50) {
   const now = new Date();
@@ -76,21 +78,37 @@ export async function releaseExpiredReservations(batchSize = 50) {
 
   for (const candidate of expired) {
     const session = await mongoose.startSession();
+    let didRelease = false;
+
     try {
       await session.withTransaction(async () => {
-        const order = await Order.findById(candidate._id).session(session);
+        // Recheck every eligibility condition inside the transaction.
+        // A payment may have completed after the initial batch query.
+        const order = await Order.findOne({
+          _id: candidate._id,
+          paymentMethod: "razorpay",
+          paymentStatus: "pending",
+          orderStatus: { $ne: "cancelled" },
+          inventoryStatus: "reserved",
+          inventoryReservedUntil: { $lte: now },
+          stockRestored: false,
+        }).session(session);
+
         if (!order) return;
 
-        const didRelease = await releaseOrderInventory(
+        didRelease = await releaseOrderInventory(
           order,
           session,
           "Online payment reservation expired after 15 minutes. Inventory released automatically."
         );
-        if (didRelease) released += 1;
       });
     } finally {
       await session.endSession();
     }
+
+    // Count only after the transaction commits. withTransaction may retry
+    // its callback, so incrementing inside the callback can overcount.
+    if (didRelease) released += 1;
   }
 
   return released;
