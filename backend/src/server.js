@@ -28,7 +28,7 @@ async function startServer() {
         reservationSweepRunning = false;
       }
     };
-n    await reservationSweep();
+    await reservationSweep();
     const reservationSweepTimer = setInterval(reservationSweep, 60_000);
     reservationSweepTimer.unref();
 
