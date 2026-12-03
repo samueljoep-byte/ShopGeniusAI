@@ -1,16 +1,18 @@
+
 import { useEffect, useState } from "react";
 import CompareContext from "./compareContextStore";
 
 const STORAGE_KEY = "shopgenius_compare_products";
-const MAX_COMPARE_PRODUCTS = 3;
+const MAX_COMPARE = 4;
 
-function getSavedProducts() {
+function readSavedProducts() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    const parsed = saved ? JSON.parse(saved) : [];
+    const saved = JSON.parse(
+      localStorage.getItem(STORAGE_KEY) || "[]"
+    );
 
-    return Array.isArray(parsed)
-      ? parsed.slice(0, MAX_COMPARE_PRODUCTS)
+    return Array.isArray(saved)
+      ? saved.slice(0, MAX_COMPARE)
       : [];
   } catch {
     return [];
@@ -18,46 +20,45 @@ function getSavedProducts() {
 }
 
 export function CompareProvider({ children }) {
-  const [compareProducts, setCompareProducts] = useState(
-    getSavedProducts
+  const [compareItems, setCompareItems] = useState(
+    readSavedProducts
   );
 
   useEffect(() => {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify(compareProducts)
+        JSON.stringify(compareItems)
       );
-    } catch (error) {
-      console.error(
-        "Unable to save comparison products:",
-        error
-      );
+    } catch {
+      // Keep comparison available for this session.
     }
-  }, [compareProducts]);
+  }, [compareItems]);
 
   function addToCompare(product) {
-    const productId = product?._id || product?.id;
+    const id = product?._id || product?.id;
 
-    if (!productId) return false;
+    if (!id) return { ok: false, reason: "invalid" };
 
-    const alreadyAdded = compareProducts.some(
-      (item) =>
-        String(item._id || item.id) === String(productId)
-    );
-
-    if (alreadyAdded) return true;
-
-    if (compareProducts.length >= MAX_COMPARE_PRODUCTS) {
-      return false;
+    if (
+      compareItems.some(
+        (item) =>
+          String(item._id || item.id) === String(id)
+      )
+    ) {
+      return { ok: false, reason: "exists" };
     }
 
-    setCompareProducts((current) => [...current, product]);
-    return true;
+    if (compareItems.length >= MAX_COMPARE) {
+      return { ok: false, reason: "limit" };
+    }
+
+    setCompareItems((current) => [...current, product]);
+    return { ok: true };
   }
 
   function removeFromCompare(productId) {
-    setCompareProducts((current) =>
+    setCompareItems((current) =>
       current.filter(
         (item) =>
           String(item._id || item.id) !== String(productId)
@@ -66,27 +67,31 @@ export function CompareProvider({ children }) {
   }
 
   function clearCompare() {
-    setCompareProducts([]);
+    setCompareItems([]);
   }
 
-  function isCompared(productId) {
-    return compareProducts.some(
+  function isInCompare(productId) {
+    return compareItems.some(
       (item) =>
         String(item._id || item.id) === String(productId)
     );
   }
 
+  const value = {
+    compareItems,
+    compareProducts: compareItems,
+    compareCount: compareItems.length,
+    addToCompare,
+    removeFromCompare,
+    clearCompare,
+    isInCompare,
+    isCompared: isInCompare,
+    maxCompare: MAX_COMPARE,
+    maxCompareProducts: MAX_COMPARE,
+  };
+
   return (
-    <CompareContext.Provider
-      value={{
-        compareProducts,
-        addToCompare,
-        removeFromCompare,
-        clearCompare,
-        isCompared,
-        maxCompareProducts: MAX_COMPARE_PRODUCTS
-      }}
-    >
+    <CompareContext.Provider value={value}>
       {children}
     </CompareContext.Provider>
   );

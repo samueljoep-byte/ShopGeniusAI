@@ -4,8 +4,7 @@ import demoProducts from "../data/demoCatalogue.js";
 
 const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
 
-// Product-specific search terms improve the chances of finding
-// an actual photograph of the product.
+// Product-specific aliases improve search results.
 const SEARCH_ALIASES = {
   "skipping rope": ["jump rope", "skipping rope equipment"],
   "fitness smartwatch": ["fitness tracker watch", "smart fitness watch"],
@@ -16,17 +15,17 @@ const SEARCH_ALIASES = {
   treadmill: ["exercise treadmill machine"],
   "resistance bands": ["fitness resistance bands exercise"],
   "adjustable dumbbells": ["adjustable dumbbell weights"],
-  "yoga mat": ["yoga exercise mat"]
+  "yoga mat": ["yoga exercise mat"],
 };
 
 const STOP_WORDS = new Set([
   "the", "and", "for", "with", "from", "new", "best",
-  "photo", "image", "file", "commons", "wikipedia"
+  "photo", "image", "file", "commons", "wikipedia",
 ]);
 
 const REJECT_WORDS = [
   "painting", "drawing", "illustration", "artwork",
-  "poster", "logo", "cartoon", "historical", "diagram"
+  "poster", "logo", "cartoon", "historical", "diagram",
 ];
 
 function normalize(value) {
@@ -51,7 +50,7 @@ function getSearchQueries(name, category = "") {
     ...aliases,
     `${name} product`,
     name,
-    category ? `${name} ${category}` : ""
+    category ? `${name} ${category}` : "",
   ].filter(Boolean))];
 }
 
@@ -70,12 +69,14 @@ function scoreImage(title, name) {
   );
 
   const requiredMatches = productTokens.length >= 2 ? 2 : 1;
+  const score = matched.length / productTokens.length;
 
-  if (matched.length < requiredMatches) {
+  // Strict matching prevents unrelated category images.
+  if (matched.length < requiredMatches || score < 0.85) {
     return 0;
   }
 
-  return matched.length / productTokens.length;
+  return score;
 }
 
 async function searchCommons(query) {
@@ -89,16 +90,16 @@ async function searchCommons(query) {
     prop: "imageinfo",
     iiprop: "url|extmetadata",
     iiurlwidth: "600",
-    format: "json"
+    format: "json",
   });
 
   const response = await fetch(
     `${COMMONS_API}?${params.toString()}`,
     {
       headers: {
-        "User-Agent": "ShopGeniusAI/1.0 (product catalogue)"
+        "User-Agent": "ShopGeniusAI/1.0 (product catalogue)",
       },
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(12000),
     }
   );
 
@@ -123,12 +124,11 @@ async function findCommonsImage(name, category = "") {
 
       if (!info) continue;
 
-      const imageUrl = info.thumburl || info.url;
+      const image = info.thumburl || info.url;
 
-      if (!imageUrl) continue;
+      if (!image) continue;
 
       const score = Math.max(
-        scoreImage(page.title, name),
         ...queries.map((alias) => scoreImage(page.title, alias))
       );
 
@@ -141,27 +141,24 @@ async function findCommonsImage(name, category = "") {
 
         candidates.set(page.title, {
           score,
-          image: imageUrl,
+          image,
           imageAttribution: {
             photographer: metadata.Artist?.value || "Unknown",
             license: metadata.LicenseShortName?.value || "Check source page",
             licenseUrl: metadata.LicenseUrl?.value || "",
-            sourceUrl: info.descriptionurl || ""
-          }
+            sourceUrl: info.descriptionurl || "",
+          },
         });
       }
     }
 
-    // Avoid unnecessary requests after finding a strong match.
     if ([...candidates.values()].some((item) => item.score >= 1)) {
       break;
     }
   }
 
-  const best = [...candidates.values()]
-    .sort((a, b) => b.score - a.score)[0];
-
-  return best || null;
+  return [...candidates.values()]
+    .sort((a, b) => b.score - a.score)[0] || null;
 }
 
 export async function searchProductImages(req, res, next) {
@@ -171,7 +168,7 @@ export async function searchProductImages(req, res, next) {
     if (query.length < 2 || query.length > 120) {
       return res.status(400).json({
         success: false,
-        message: "Enter a valid product name."
+        message: "Enter a valid product name.",
       });
     }
 
@@ -187,6 +184,7 @@ export async function searchProductImages(req, res, next) {
         if (!info) continue;
 
         const imageUrl = info.thumburl || info.url;
+
         if (!imageUrl) continue;
 
         const score = Math.max(
@@ -204,7 +202,7 @@ export async function searchProductImages(req, res, next) {
           pageUrl: info.descriptionurl || "",
           photographer: metadata.Artist?.value || "Unknown",
           license: metadata.LicenseShortName?.value || "Check source page",
-          licenseUrl: metadata.LicenseUrl?.value || ""
+          licenseUrl: metadata.LicenseUrl?.value || "",
         });
       }
 
@@ -215,18 +213,20 @@ export async function searchProductImages(req, res, next) {
 
     const images = [...candidates.values()]
       .sort((a, b) => b.score - a.score)
-      .map(({ _score, ...image }) => image);
+      .map(({ score: _score, ...image }) => image);
 
     return res.status(200).json({
       success: true,
       count: images.length,
-      data: images
+      data: images,
     });
   } catch (error) {
     next(error);
   }
 }
 
+// Add missing demo products without replacing or deactivating
+// existing products.
 export async function bulkImportDemoProducts(req, res, next) {
   try {
     const existingProducts = await Product.find({})
@@ -235,13 +235,13 @@ export async function bulkImportDemoProducts(req, res, next) {
 
     const existingNames = new Set(
       existingProducts.map((product) =>
-        product.name.trim().toLowerCase()
+        String(product.name || "").trim().toLowerCase()
       )
     );
 
     const candidates = demoProducts.filter(
       (product) =>
-        !existingNames.has(product.name.toLowerCase())
+        !existingNames.has(product.name.trim().toLowerCase())
     );
 
     const imported = [];
@@ -261,7 +261,8 @@ export async function bulkImportDemoProducts(req, res, next) {
 
             return {
               ...product,
-              ...(photo || {})
+              image: photo?.image || "",
+              imageAttribution: photo?.imageAttribution || null,
             };
           } catch (error) {
             console.error(
@@ -273,7 +274,6 @@ export async function bulkImportDemoProducts(req, res, next) {
               ...product,
               image: "",
               imageAttribution: null,
-              photoFailed: true
             };
           }
         })
@@ -284,15 +284,13 @@ export async function bulkImportDemoProducts(req, res, next) {
           noPhoto.push(product.name);
         }
 
-        delete product.photoFailed;
-
         try {
           const saved = await Product.create(product);
           imported.push(saved);
         } catch (error) {
           failed.push({
             name: product.name,
-            reason: error.message
+            reason: error.message,
           });
         }
       }
@@ -300,26 +298,29 @@ export async function bulkImportDemoProducts(req, res, next) {
 
     return res.status(201).json({
       success: true,
-      message: "Demo catalogue import completed.",
+      message: "Additive demo catalogue import completed.",
       data: {
         imported: imported.length,
         skippedDuplicates: demoProducts.length - candidates.length,
         withoutPhoto: noPhoto.length,
         failed: failed.length,
         failedProducts: failed,
-        products: imported
-      }
+        products: imported,
+      },
     });
   } catch (error) {
     next(error);
   }
 }
 
-
 export async function repairProductImages(req, res, next) {
   try {
     const dryRun = req.query.dryRun !== "false";
-    const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 106);
+    const limit = Math.min(
+      Math.max(Number(req.query.limit) || 20, 1),
+      106
+    );
+
     const page = Math.max(Number(req.query.page) || 1, 1);
     const concurrency = 4;
     const skip = (page - 1) * limit;
@@ -330,7 +331,8 @@ export async function repairProductImages(req, res, next) {
         .skip(skip)
         .limit(limit)
         .lean(),
-      Product.countDocuments({ isActive: true })
+
+      Product.countDocuments({ isActive: true }),
     ]);
 
     const results = new Array(products.length);
@@ -339,6 +341,7 @@ export async function repairProductImages(req, res, next) {
     async function worker() {
       while (true) {
         const index = nextIndex++;
+
         if (index >= products.length) return;
 
         const product = products[index];
@@ -354,8 +357,9 @@ export async function repairProductImages(req, res, next) {
               productId: product._id,
               name: product.name,
               status: "skipped",
-              reason: "No suitable image candidate found"
+              reason: "No suitable image candidate found",
             };
+
             continue;
           }
 
@@ -365,7 +369,7 @@ export async function repairProductImages(req, res, next) {
             currentImage: product.image || "",
             proposedImage: photo.image,
             attribution: photo.imageAttribution,
-            status: "preview"
+            status: "preview",
           };
 
           if (!dryRun) {
@@ -374,8 +378,8 @@ export async function repairProductImages(req, res, next) {
               {
                 $set: {
                   image: photo.image,
-                  imageAttribution: photo.imageAttribution
-                }
+                  imageAttribution: photo.imageAttribution,
+                },
               }
             );
 
@@ -386,7 +390,7 @@ export async function repairProductImages(req, res, next) {
             productId: product._id,
             name: product.name,
             status: "failed",
-            reason: error.message
+            reason: error.message,
           };
         }
       }
@@ -407,7 +411,55 @@ export async function repairProductImages(req, res, next) {
       totalProducts: total,
       totalPages: Math.ceil(total / limit),
       processed: results.length,
-      results
+      results,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function syncCatalogueSpecifications(req, res, next) {
+  try {
+    const results = [];
+
+    for (const item of demoProducts) {
+      const fields = {};
+
+      if (
+        item.specifications &&
+        Object.keys(item.specifications).length
+      ) {
+        fields.specifications = item.specifications;
+      }
+
+      if (item.image) {
+        fields.image = item.image;
+        fields.imageAttribution = item.imageAttribution || {};
+      }
+
+      if (!Object.keys(fields).length) continue;
+
+      const updated = await Product.updateOne(
+        { name: item.name, isActive: true },
+        { $set: fields }
+      );
+
+      if (updated.matchedCount) {
+        results.push({
+          name: item.name,
+          status: "updated",
+        });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message:
+        "Specifications and official product images synced. Prices, stock, orders and product records were not changed.",
+      data: {
+        updated: results.length,
+        products: results,
+      },
     });
   } catch (error) {
     next(error);

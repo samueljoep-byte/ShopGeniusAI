@@ -1,3 +1,4 @@
+
 import { useContext } from "react";
 import CompareContext from "./compareContextStore";
 
@@ -6,7 +7,7 @@ export function useCompare() {
 
   if (!context) {
     throw new Error(
-      "useCompare must be used inside CompareProvider."
+      "useCompare must be used inside CompareProvider"
     );
   }
 

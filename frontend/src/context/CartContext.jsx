@@ -6,7 +6,7 @@ import {
   addToCart as addCartAPI,
   updateCartItem as updateCartAPI,
   removeFromCart as removeCartAPI,
-  clearCart as clearCartAPI
+  clearCart as clearCartAPI,
 } from "../services/cartService";
 
 import { useAuth } from "../hooks/useAuth";
@@ -59,13 +59,26 @@ export function CartProvider({ children }) {
     };
   }, [isAuthenticated]);
 
-  async function addToCart(product) {
+  async function addToCart(product, quantity = 1) {
     if (!isAuthenticated) {
       throw new Error("Please log in to add products to cart");
     }
 
-    const result = await addCartAPI(product._id || product.id, 1);
+    const productId = product?._id || product?.id;
+    const amount = Number(quantity);
+
+    if (!productId) {
+      throw new Error("Invalid product.");
+    }
+
+    if (!Number.isInteger(amount) || amount < 1) {
+      throw new Error("Quantity must be at least 1.");
+    }
+
+    const result = await addCartAPI(productId, amount);
     setCart(result.data.items || []);
+
+    return result.data;
   }
 
   async function updateQuantity(productId, quantity) {
@@ -105,7 +118,7 @@ export function CartProvider({ children }) {
         addToCart,
         updateQuantity,
         removeFromCart,
-        clearCart
+        clearCart,
       }}
     >
       {children}

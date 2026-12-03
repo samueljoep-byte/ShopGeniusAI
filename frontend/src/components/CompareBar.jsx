@@ -1,31 +1,36 @@
 
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import ProductImage from "./ProductImage";
 import { useCompare } from "../context/useCompare";
 
-function CompareBar() {
+export default function CompareBar() {
   const {
-    compareProducts,
+    compareItems,
+    compareCount,
     removeFromCompare,
-    clearCompare
+    clearCompare,
   } = useCompare();
 
-  if (compareProducts.length === 0) return null;
+  const location = useLocation();
+
+  if (!compareCount || location.pathname === "/compare") {
+    return null;
+  }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 shadow-2xl backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-        <div className="flex flex-1 flex-wrap items-center gap-3">
+    <aside className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 shadow-2xl backdrop-blur">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
           <div className="mr-2">
-            <p className="font-bold text-slate-900">
+            <p className="font-semibold text-slate-900">
               Compare Products
             </p>
             <p className="text-xs text-slate-500">
-              {compareProducts.length} of 3 selected
+              {compareCount} of 4 selected
             </p>
           </div>
 
-          {compareProducts.map((product) => {
+          {compareItems.slice(0, 4).map((product) => {
             const id = product._id || product.id;
 
             return (
@@ -35,7 +40,7 @@ function CompareBar() {
               >
                 <ProductImage
                   src={product.image}
-                  alt={product.name}
+                  alt={product.name || "Product"}
                   className="h-10 w-10 rounded-lg object-contain"
                 />
 
@@ -46,7 +51,7 @@ function CompareBar() {
                 <button
                   type="button"
                   onClick={() => removeFromCompare(id)}
-                  aria-label={`Remove ${product.name} from comparison`}
+                  aria-label={`Remove ${product.name || "product"} from comparison`}
                   className="rounded-full px-2 py-1 text-slate-500 hover:bg-red-100 hover:text-red-600"
                 >
                   ×
@@ -69,12 +74,10 @@ function CompareBar() {
             to="/compare"
             className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-indigo-700"
           >
-            Compare Now ({compareProducts.length})
+            Compare Now ({compareCount})
           </Link>
         </div>
       </div>
-    </div>
+    </aside>
   );
 }
-
-export default CompareBar;

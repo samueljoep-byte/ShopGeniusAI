@@ -12,113 +12,178 @@ function ProductCard({ product }) {
   const {
     addToWishlist,
     removeFromWishlist,
-    isInWishlist
+    isInWishlist,
   } = useWishlist();
 
-  const { addToCompare, isCompared } = useCompare();
+  const {
+    addToCompare,
+    isCompared,
+    maxCompare = 3,
+  } = useCompare();
 
-  const [compareMessage, setCompareMessage] = useState("");
+  const [cartLoading, setCartLoading] = useState(false);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
+  const [feedback, setFeedback] = useState("");
 
-  const productId = product._id || product.id;
+  const productId = product?._id || product?.id;
   const saved = isInWishlist(productId);
   const compared = isCompared(productId);
+  const stock = Number(product?.stock);
+  const outOfStock = Number.isFinite(stock) && stock <= 0;
+
+  const price = new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(product?.price) || 0);
 
   async function handleAddToCart() {
+    if (cartLoading || outOfStock) return;
+
+    setCartLoading(true);
+    setFeedback("");
+
     try {
       await addToCart(product);
-      alert("Product added to cart!");
+      setFeedback("Product added to your cart.");
     } catch (error) {
-      alert(error.response?.data?.message || error.message);
+      setFeedback(
+        error.response?.data?.message ||
+        error.message ||
+        "Unable to add this product to your cart."
+      );
+    } finally {
+      setCartLoading(false);
     }
   }
 
   async function handleWishlist() {
+    if (wishlistLoading) return;
+
+    setWishlistLoading(true);
+    setFeedback("");
+
     try {
       if (saved) {
         await removeFromWishlist(productId);
+        setFeedback("Removed from your wishlist.");
       } else {
         await addToWishlist(product);
+        setFeedback("Added to your wishlist.");
       }
     } catch (error) {
-      alert(error.response?.data?.message || error.message);
+      setFeedback(
+        error.response?.data?.message ||
+        error.message ||
+        "Unable to update your wishlist."
+      );
+    } finally {
+      setWishlistLoading(false);
     }
   }
 
   function handleCompare() {
+    setFeedback("");
+
     if (compared) {
-      setCompareMessage("Already added to comparison.");
+      setFeedback("This product is already in comparison.");
       return;
     }
 
-    const added = addToCompare(product);
+    const result = addToCompare(product);
+    const added = result === true || result?.ok === true;
 
-    setCompareMessage(
-      added
-        ? "Product added to comparison!"
-        : "You can compare a maximum of 3 products."
-    );
+    if (added) {
+      setFeedback("Product added to comparison.");
+    } else {
+      setFeedback(
+        result?.reason === "limit"
+          ? `You can compare up to ${maxCompare} products.`
+          : "Unable to add this product to comparison."
+      );
+    }
   }
 
   return (
-    <article className="group relative overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl">
       <button
         type="button"
         onClick={handleWishlist}
+        disabled={wishlistLoading}
         aria-label={
           saved ? "Remove from wishlist" : "Add to wishlist"
         }
-        className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl shadow-md transition hover:scale-110"
+        aria-pressed={saved}
+        className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white text-2xl shadow-md transition hover:scale-110 disabled:cursor-wait disabled:opacity-60"
       >
-        {saved ? "❤️" : "🤍"}
+        <span className={saved ? "text-rose-600" : "text-slate-500"}>
+          {saved ? "♥" : "♡"}
+        </span>
       </button>
 
-      <Link to={`/products/${productId}`} className="block">
-        <div className="overflow-hidden bg-slate-50">
+      <Link
+        to={`/products/${productId}`}
+        className="block"
+        aria-label={`View ${product?.name || "product"} details`}
+      >
+        <div className="flex h-56 items-center justify-center overflow-hidden bg-slate-50">
           <ProductImage
-            src={product.image}
-            alt={product.name}
-            className="h-56 w-full object-contain p-4 transition duration-300 group-hover:scale-105"
+            src={product?.image || product?.images?.[0]}
+            alt={product?.name || "Product image"}
+            className="h-full w-full object-contain p-5 transition duration-300 group-hover:scale-105"
           />
         </div>
 
         <div className="p-4 pb-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-            {product.category || "General"}
+            {product?.category || "General"}
           </p>
 
-          <h2 className="mt-2 line-clamp-2 min-h-12 font-semibold text-slate-900">
-            {product.name}
+          <h2 className="mt-2 min-h-12 line-clamp-2 font-semibold text-slate-900">
+            {product?.name || "Unnamed product"}
           </h2>
 
-          <p className="mt-3 text-xl font-bold text-indigo-600">
-            ₹{Number(product.price || 0).toLocaleString("en-IN")}
+          <p className="mt-3 text-xl font-bold text-indigo-700">
+            {price}
           </p>
 
-          <p className="mt-1 text-sm text-slate-500">
-            {Number(product.stock) > 0
-              ? "In Stock"
-              : "Check availability"}
+          <p
+            className={`mt-2 text-sm font-medium ${
+              outOfStock ? "text-rose-600" : "text-emerald-600"
+            }`}
+          >
+            {outOfStock
+              ? "Out of stock"
+              : Number.isFinite(stock)
+                ? "In stock"
+                : "Check availability"}
           </p>
         </div>
       </Link>
 
-      {compareMessage && (
+      {feedback && (
         <p
           role="status"
-          className="px-4 pt-2 text-xs font-medium text-indigo-600"
+          aria-live="polite"
+          className="mx-4 mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700"
         >
-          {compareMessage}
+          {feedback}
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-2 p-4 pt-3">
+      <div className="mt-auto grid grid-cols-2 gap-2 p-4 pt-3">
         <button
           type="button"
           onClick={handleAddToCart}
-          disabled={Number(product.stock) <= 0}
+          disabled={outOfStock || cartLoading}
+          aria-busy={cartLoading}
           className="rounded-lg bg-indigo-600 px-3 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Add to Cart
+          {cartLoading
+            ? "Adding..."
+            : outOfStock
+              ? "Unavailable"
+              : "Add to Cart"}
         </button>
 
         <button

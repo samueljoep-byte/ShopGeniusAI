@@ -24,34 +24,61 @@ import paymentRoutes from "./routes/paymentRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import returnRoutes from "./routes/returnRoutes.js";
 
+import { notFound } from "./middleware/notFound.js";
+import { errorHandler } from "./middleware/errorHandler.js";
 import {
   apiLimiter,
   sanitizeMongo,
 } from "./middleware/securityMiddleware.js";
 
-import { notFound } from "./middleware/notFound.js";
-import { errorHandler } from "./middleware/errorHandler.js";
-
 const app = express();
 
-// 1. Security headers
+const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
+const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+
 app.use(helmet());
 
-// 2. CORS configuration
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(null, false);
+    },
     credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    optionsSuccessStatus: 204,
   })
 );
 
-// 3. Request logging
-app.use(morgan("dev"));
+// Reject cross-origin browser requests that modify server state.
+app.use((req, res, next) => {
+  const origin = req.get("Origin");
 
-// 4. Cookie parsing
-app.use(cookieParser());
+  if (
+    origin &&
+    !safeMethods.has(req.method.toUpperCase()) &&
+    !allowedOrigins.includes(origin.replace(/\/$/, ""))
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: "Request origin is not allowed",
+    });
+  }
 
-// 5. Parse JSON request bodies once
+  return next();
+});
+
+app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
+
+// Capture the original Razorpay webhook body before JSON parsing changes it.
 app.use(
   express.json({
     limit: "1mb",
@@ -63,13 +90,11 @@ app.use(
   })
 );
 
-// 6. Sanitize MongoDB query operators
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+app.use(cookieParser());
 app.use(sanitizeMongo);
-
-// 7. Apply general API rate limiting
 app.use(apiLimiter);
 
-// 8. API routes
 app.use("/api/v1", healthRoutes);
 app.use("/api/v1/products", productRoutes);
 app.use("/api/v1/auth", authRoutes);
@@ -89,10 +114,7 @@ app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/returns", returnRoutes);
 app.use("/api/v1/inventory", inventoryRoutes);
 
-// 9. Handle unknown routes
 app.use(notFound);
-
-// 10. Centralized error handling
 app.use(errorHandler);
 
 export default app;

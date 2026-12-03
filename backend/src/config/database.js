@@ -11,7 +11,16 @@ export async function connectDB(
       throw new Error("MongoDB connection URI is missing.");
     }
 
-    dns.setServers(["1.1.1.1", "8.8.8.8"]);
+    // Optional DNS override for environments with DNS resolution issues.
+    // Configure MONGODB_DNS_SERVERS as comma-separated IP addresses if needed.
+    const dnsServers = process.env.MONGODB_DNS_SERVERS
+      ?.split(",")
+      .map((server) => server.trim())
+      .filter(Boolean);
+
+    if (dnsServers?.length) {
+      dns.setServers(dnsServers);
+    }
 
     const connection = await mongoose.connect(uri, {
       ...options,
