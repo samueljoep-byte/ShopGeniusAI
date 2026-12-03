@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useContext,
@@ -17,8 +16,17 @@ import { useAuth } from "./AuthContext";
 
 const WishlistContext = createContext(null);
 
+function getProductsFromResponse(result) {
+  const products = result?.data?.products;
+  return Array.isArray(products) ? products : [];
+}
+
+function getProductId(product) {
+  return String(product?._id || product?.id || "");
+}
+
 export function WishlistProvider({ children }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, loading: authLoading } = useAuth();
 
   const [wishlist, setWishlist] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -27,8 +35,11 @@ export function WishlistProvider({ children }) {
     let cancelled = false;
 
     async function loadWishlist() {
+      if (authLoading) return;
+
       if (!isAuthenticated) {
         setWishlist([]);
+        setLoading(false);
         return;
       }
 
@@ -38,11 +49,12 @@ export function WishlistProvider({ children }) {
         const result = await getWishlist();
 
         if (!cancelled) {
-          setWishlist(result.data.products || []);
+          setWishlist(getProductsFromResponse(result));
         }
       } catch (error) {
         if (!cancelled) {
           console.error("Wishlist loading failed:", error);
+          setWishlist([]);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -54,29 +66,45 @@ export function WishlistProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, authLoading]);
 
   async function addToWishlist(product) {
     if (!isAuthenticated) {
       throw new Error("Please log in to use your wishlist");
     }
 
-    const result = await addWishlistAPI(product._id || product.id);
-    setWishlist(result.data.products || []);
+    const productId = getProductId(product);
+    if (!productId) {
+      throw new Error("This product does not have a valid ID");
+    }
+
+    const result = await addWishlistAPI(productId);
+    setWishlist(getProductsFromResponse(result));
+    return result;
   }
 
   async function removeFromWishlist(productId) {
-    const result = await removeWishlistAPI(productId);
-    setWishlist(result.data.products || []);
+    if (!productId) {
+      throw new Error("A valid product ID is required");
+    }
+
+    const result = await removeWishlistAPI(String(productId));
+    setWishlist(getProductsFromResponse(result));
+    return result;
   }
 
   async function clearWishlist() {
     const result = await clearWishlistAPI();
-    setWishlist(result.data.products || []);
+    setWishlist(getProductsFromResponse(result));
+    return result;
   }
 
-  const isInWishlist = (productId) =>
-    wishlist.some((product) => product._id === productId);
+  function isInWishlist(productId) {
+    const targetId = String(productId || "");
+    if (!targetId) return false;
+
+    return wishlist.some((product) => getProductId(product) === targetId);
+  }
 
   return (
     <WishlistContext.Provider
