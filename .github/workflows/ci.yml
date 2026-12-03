@@ -1,5 +1,8 @@
 name: ShopGeniusAI CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches:
@@ -13,6 +16,7 @@ jobs:
   backend:
     name: Backend lint and tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       TEST_MONGODB_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
       JWT_SECRET: shopgenius-ci-only-test-secret
@@ -43,6 +47,7 @@ jobs:
   frontend:
     name: Frontend lint, tests and build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
