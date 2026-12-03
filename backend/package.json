@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js",
+    "dev": "node --watch --watch-preserve-output src/server.js",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "lint": "eslint ."
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
@@ -20,13 +21,15 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.18.0",
     "morgan": "^1.10.1",
-    "nodemailer": "^7.0.6",
+    "nodemailer": "^10.6.3",
     "razorpay": "^2.9.6",
     "zod": "^4.1.11"
   },
   "devDependencies": {
-    "nodemon": "^3.1.10",
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^16.0.0",
     "supertest": "^7.1.4",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   }
 }

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 const FALLBACK_IMAGE =
   "https://placehold.co/600x400?text=Image+Unavailable";
@@ -10,19 +10,18 @@ export default function ProductImage({
   className = "",
   ...props
 }) {
-  const [imageError, setImageError] = useState(false);
+  const [failedSrc, setFailedSrc] = useState(null);
 
-  useEffect(() => {
-    setImageError(false);
-  }, [src]);
+  const imageError = !src || failedSrc === src;
 
   return (
     <img
-      src={!src || imageError ? FALLBACK_IMAGE : src}
+      src={imageError ? FALLBACK_IMAGE : src}
       alt={alt}
       className={className}
-      onError={() => setImageError(true)}
+      onError={() => setFailedSrc(src)}
       {...props}
     />
   );
 }
+

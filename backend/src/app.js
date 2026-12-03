@@ -1,13 +1,13 @@
+
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
+import cookieParser from "cookie-parser";
+
 import inventoryRoutes from "./routes/inventoryRoutes.js";
 import productRoutes from "./routes/productRoutes.js";
-import cookieParser from "cookie-parser";
 import healthRoutes from "./routes/healthRoutes.js";
-import { notFound } from "./middleware/notFound.js";
-import { errorHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./routes/authRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
 import couponRoutes from "./routes/couponRoutes.js";
@@ -29,31 +29,47 @@ import {
   sanitizeMongo,
 } from "./middleware/securityMiddleware.js";
 
+import { notFound } from "./middleware/notFound.js";
+import { errorHandler } from "./middleware/errorHandler.js";
+
 const app = express();
 
-// Security headers
+// 1. Security headers
 app.use(helmet());
 
-app.use(express.json({ limit: "1mb" }));
-
-app.use(sanitizeMongo);
-
-app.use(apiLimiter);
-// Allow frontend requests
+// 2. CORS configuration
 app.use(
   cors({
     origin: process.env.CLIENT_URL || "http://localhost:5173",
-    credentials: true
+    credentials: true,
   })
 );
 
-// Log incoming requests
+// 3. Request logging
 app.use(morgan("dev"));
 
-// Parse JSON request bodies
-app.use(express.json({ limit: "10kb" }));
+// 4. Cookie parsing
 app.use(cookieParser());
-// API routes
+
+// 5. Parse JSON request bodies once
+app.use(
+  express.json({
+    limit: "1mb",
+    verify: (req, res, buf) => {
+      if (req.originalUrl.split("?")[0] === "/api/v1/payments/webhook") {
+        req.rawBody = Buffer.from(buf);
+      }
+    },
+  })
+);
+
+// 6. Sanitize MongoDB query operators
+app.use(sanitizeMongo);
+
+// 7. Apply general API rate limiting
+app.use(apiLimiter);
+
+// 8. API routes
 app.use("/api/v1", healthRoutes);
 app.use("/api/v1/products", productRoutes);
 app.use("/api/v1/auth", authRoutes);
@@ -73,11 +89,10 @@ app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/returns", returnRoutes);
 app.use("/api/v1/inventory", inventoryRoutes);
 
-
-// Handle unknown routes
+// 9. Handle unknown routes
 app.use(notFound);
 
-// Handle application errors
+// 10. Centralized error handling
 app.use(errorHandler);
 
 export default app;

@@ -215,7 +215,7 @@ export async function searchProductImages(req, res, next) {
 
     const images = [...candidates.values()]
       .sort((a, b) => b.score - a.score)
-      .map(({ score, ...image }) => image);
+      .map(({ _score, ...image }) => image);
 
     return res.status(200).json({
       success: true,

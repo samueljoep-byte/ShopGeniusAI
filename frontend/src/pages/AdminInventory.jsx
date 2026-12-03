@@ -3,6 +3,16 @@ import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
 import ProductImage from "../components/ProductImage";
 
+async function requestInventory(lowStockOnly, threshold) {
+  const endpoint = lowStockOnly
+    ? `/inventory/low-stock?threshold=${threshold}`
+    : "/inventory";
+
+  const response = await api.get(endpoint);
+
+  return response.data.data || [];
+}
+
 export default function AdminInventory() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -12,17 +22,14 @@ export default function AdminInventory() {
   const [savingId, setSavingId] = useState("");
   const [message, setMessage] = useState("");
 
+  // Fetch inventory for manual refresh and after stock updates.
   const fetchInventory = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
 
-      const endpoint = lowStockOnly
-        ? `/inventory/low-stock?threshold=${threshold}`
-        : "/inventory";
-
-      const response = await api.get(endpoint);
-      setProducts(response.data.data || []);
+      const data = await requestInventory(lowStockOnly, threshold);
+      setProducts(data);
     } catch (err) {
       setError(
         err.response?.data?.message || "Could not load inventory."
@@ -32,10 +39,40 @@ export default function AdminInventory() {
     }
   }, [lowStockOnly, threshold]);
 
+  // Automatically fetch inventory when filters change.
   useEffect(() => {
-    fetchInventory();
-  }, [fetchInventory]);
+    let cancelled = false;
 
+    async function loadInventory() {
+      try {
+        setError("");
+
+        const data = await requestInventory(lowStockOnly, threshold);
+
+        if (!cancelled) {
+          setProducts(data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err.response?.data?.message || "Could not load inventory."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadInventory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lowStockOnly, threshold]);
+
+  // Update product stock.
   const updateStock = async (productId, newStock) => {
     const stock = Number(newStock);
 
@@ -63,47 +100,55 @@ export default function AdminInventory() {
   };
 
   const lowStockCount = products.filter(
-    (product) => product.stock <= threshold
+    (product) => Number(product.stock) <= threshold
   ).length;
 
   const totalUnits = products.reduce(
-    (total, product) => total + product.stock,
+    (total, product) => total + Number(product.stock || 0),
     0
   );
 
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="mx-auto max-w-7xl">
-
         {/* HEADER */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">
               Inventory Management
             </h1>
+
             <p className="mt-1 text-gray-500">
               Monitor product stock and manage inventory.
             </p>
           </div>
 
           <button
+            type="button"
             onClick={fetchInventory}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+            disabled={loading}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
           >
-            Refresh
+            {loading ? "Refreshing..." : "Refresh"}
           </button>
         </div>
 
         {/* ERROR MESSAGE */}
         {error && (
-          <div className="mb-4 rounded-lg bg-red-100 p-3 text-red-700">
+          <div
+            role="alert"
+            className="mb-4 rounded-lg bg-red-100 p-3 text-red-700"
+          >
             {error}
           </div>
         )}
 
         {/* SUCCESS MESSAGE */}
         {message && (
-          <div className="mb-4 rounded-lg bg-green-100 p-3 text-green-700">
+          <div
+            role="status"
+            className="mb-4 rounded-lg bg-green-100 p-3 text-green-700"
+          >
             {message}
           </div>
         )}
@@ -144,8 +189,12 @@ export default function AdminInventory() {
             <input
               type="checkbox"
               checked={lowStockOnly}
-              onChange={(e) => setLowStockOnly(e.target.checked)}
+              onChange={(event) => {
+                setLoading(true);
+                setLowStockOnly(event.target.checked);
+              }}
             />
+
             <span className="text-sm font-medium">
               Show low-stock products only
             </span>
@@ -153,13 +202,19 @@ export default function AdminInventory() {
 
           <label className="flex items-center gap-2 text-sm">
             Alert threshold:
+
             <input
               type="number"
               min="0"
               value={threshold}
-              onChange={(e) =>
-                setThreshold(Math.max(0, Number(e.target.value)))
-              }
+              onChange={(event) => {
+                const value = event.target.value;
+
+                setLoading(true);
+                setThreshold(
+                  value === "" ? 0 : Math.max(0, Number(value))
+                );
+              }}
               className="w-20 rounded border p-2"
             />
           </label>
@@ -230,6 +285,7 @@ export default function AdminInventory() {
 
                     <td className="p-4">
                       <StockEditor
+                        key={`${product._id}-${product.stock}`}
                         product={product}
                         saving={savingId === product._id}
                         onSave={updateStock}
@@ -249,21 +305,19 @@ export default function AdminInventory() {
 function StockEditor({ product, saving, onSave }) {
   const [stock, setStock] = useState(String(product.stock));
 
-  useEffect(() => {
-    setStock(String(product.stock));
-  }, [product.stock]);
-
   return (
     <div className="flex items-center gap-2">
       <input
         type="number"
         min="0"
         value={stock}
-        onChange={(e) => setStock(e.target.value)}
+        onChange={(event) => setStock(event.target.value)}
         className="w-20 rounded border p-2"
+        aria-label={`Stock quantity for ${product.name}`}
       />
 
       <button
+        type="button"
         disabled={saving}
         onClick={() => onSave(product._id, stock)}
         className="rounded bg-blue-600 px-3 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
@@ -273,3 +327,4 @@ function StockEditor({ product, saving, onSave }) {
     </div>
   );
 }
+

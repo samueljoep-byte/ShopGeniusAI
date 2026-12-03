@@ -1,10 +1,5 @@
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState
-} from "react";
+import { useEffect, useState } from "react";
 
 import {
   getCart,
@@ -14,9 +9,8 @@ import {
   clearCart as clearCartAPI
 } from "../services/cartService";
 
-import { useAuth } from "./AuthContext";
-
-const CartContext = createContext(null);
+import { useAuth } from "../hooks/useAuth";
+import CartContext from "./cartContextStore";
 
 export function CartProvider({ children }) {
   const { isAuthenticated } = useAuth();
@@ -31,6 +25,8 @@ export function CartProvider({ children }) {
     async function loadCart() {
       if (!isAuthenticated) {
         setCart([]);
+        setError("");
+        setLoading(false);
         return;
       }
 
@@ -45,10 +41,14 @@ export function CartProvider({ children }) {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err.response?.data?.message || "Unable to load cart");
+          setError(
+            err.response?.data?.message || "Unable to load cart"
+          );
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
@@ -111,14 +111,4 @@ export function CartProvider({ children }) {
       {children}
     </CartContext.Provider>
   );
-}
-
-export function useCart() {
-  const context = useContext(CartContext);
-
-  if (!context) {
-    throw new Error("useCart must be used inside CartProvider");
-  }
-
-  return context;
 }

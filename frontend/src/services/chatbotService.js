@@ -10,3 +10,4 @@ export const sendChatMessage = async (message) => {
 
   return response.data.data.reply;
 };
+

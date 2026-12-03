@@ -13,7 +13,7 @@ export const getInventory = async (req, res) => {
       count: products.length,
       data: products,
     });
-  } catch (error) {
+  } catch (_error) {
     res.status(500).json({
       success: false,
       message: "Failed to fetch inventory",
@@ -45,7 +45,7 @@ export const getLowStockProducts = async (req, res) => {
       count: products.length,
       data: products,
     });
-  } catch (error) {
+  } catch (_error) {
     res.status(500).json({
       success: false,
       message: "Failed to fetch low-stock products",
@@ -87,7 +87,7 @@ export const updateProductStock = async (req, res) => {
       message: "Product stock updated successfully",
       data: product,
     });
-  } catch (error) {
+  } catch (_error) {
     res.status(500).json({
       success: false,
       message: "Failed to update product stock",

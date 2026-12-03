@@ -1,10 +1,5 @@
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState
-} from "react";
+import { useEffect, useState } from "react";
 
 import {
   getWishlist,
@@ -13,9 +8,8 @@ import {
   clearWishlist as clearWishlistAPI
 } from "../services/wishlistService";
 
-import { useAuth } from "./AuthContext";
-
-const WishlistContext = createContext(null);
+import { useAuth } from "../hooks/useAuth";
+import WishlistContext from "./wishlistContextStore";
 
 export function WishlistProvider({ children }) {
   const { isAuthenticated } = useAuth();
@@ -29,6 +23,7 @@ export function WishlistProvider({ children }) {
     async function loadWishlist() {
       if (!isAuthenticated) {
         setWishlist([]);
+        setLoading(false);
         return;
       }
 
@@ -45,7 +40,9 @@ export function WishlistProvider({ children }) {
           console.error("Wishlist loading failed:", error);
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
@@ -93,14 +90,4 @@ export function WishlistProvider({ children }) {
       {children}
     </WishlistContext.Provider>
   );
-}
-
-export function useWishlist() {
-  const context = useContext(WishlistContext);
-
-  if (!context) {
-    throw new Error("useWishlist must be used inside WishlistProvider");
-  }
-
-  return context;
 }

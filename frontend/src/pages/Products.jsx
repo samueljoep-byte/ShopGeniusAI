@@ -1,11 +1,8 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
-import {
-  fetchProducts
-} from "../features/products/productSlice";
-
+import { fetchProducts } from "../features/products/productSlice";
 import ProductCard from "../components/ProductCard";
 import ProductSkeleton from "../components/ProductSkeleton";
 
@@ -26,29 +23,30 @@ function Products() {
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
 
-  function loadProducts(pageNumber = 1) {
-    dispatch(
-      fetchProducts({
-        search: search.trim() || undefined,
-        category: category || undefined,
-        minPrice: minPrice === "" ? undefined : minPrice,
-        maxPrice: maxPrice === "" ? undefined : maxPrice,
-        sort,
-        page: pageNumber,
-        limit: 8
-      })
-    );
-  }
+  const loadProducts = useCallback(
+    (pageNumber = 1) => {
+      dispatch(
+        fetchProducts({
+          search: search.trim() || undefined,
+          category: category || undefined,
+          minPrice: minPrice === "" ? undefined : minPrice,
+          maxPrice: maxPrice === "" ? undefined : maxPrice,
+          sort,
+          page: pageNumber,
+          limit: 8
+        })
+      );
+    },
+    [dispatch, search, category, minPrice, maxPrice, sort]
+  );
 
   useEffect(() => {
     loadProducts(page);
-  }, [dispatch, page]);
+  }, [loadProducts, page]);
 
   function handleFilterSubmit(event) {
     event.preventDefault();
     setPage(1);
-
-    // Load immediately with the current filter values
     loadProducts(1);
   }
 
@@ -71,7 +69,6 @@ function Products() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-slate-900">
           Shop All Products
@@ -86,7 +83,6 @@ function Products() {
         onSubmit={handleFilterSubmit}
         className="mb-8 grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-3"
       >
-
         <input
           type="text"
           placeholder="Search products..."
@@ -149,7 +145,6 @@ function Products() {
             Clear
           </button>
         </div>
-
       </form>
 
       {status === "loading" && (
@@ -190,6 +185,7 @@ function Products() {
               <h2 className="text-xl font-semibold">
                 No products found
               </h2>
+
               <p className="mt-2 text-slate-500">
                 Try changing your search or filters.
               </p>
@@ -206,7 +202,6 @@ function Products() {
           )}
 
           <div className="mt-10 flex items-center justify-center gap-4">
-
             <button
               disabled={!pagination.hasPreviousPage}
               onClick={() => setPage((previous) => previous - 1)}
@@ -226,11 +221,9 @@ function Products() {
             >
               Next
             </button>
-
           </div>
         </>
       )}
-
     </div>
   );
 }

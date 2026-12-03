@@ -1,0 +1,1184 @@
+﻿
+
+========== backend/src/app.js ==========
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import morgan from "morgan";
+import inventoryRoutes from "./routes/inventoryRoutes.js";
+import productRoutes from "./routes/productRoutes.js";
+import cookieParser from "cookie-parser";
+import healthRoutes from "./routes/healthRoutes.js";
+import { notFound } from "./middleware/notFound.js";
+import { errorHandler } from "./middleware/errorHandler.js";
+import authRoutes from "./routes/authRoutes.js";
+import cartRoutes from "./routes/cartRoutes.js";
+import couponRoutes from "./routes/couponRoutes.js";
+import reviewRoutes from "./routes/reviewRoutes.js";
+import adminOrderRoutes from "./routes/adminOrderRoutes.js";
+import wishlistRoutes from "./routes/wishlistRoutes.js";
+import recommendationRoutes from "./routes/recommendationRoutes.js";
+import recentlyViewedRoutes from "./routes/recentlyViewedRoutes.js";
+import chatbotRoutes from "./routes/chatbotRoutes.js";
+import aiRoutes from "./routes/aiRoutes.js";
+import adminCustomerRoutes from "./routes/adminCustomerRoutes.js";
+import adminAnalyticsRoutes from "./routes/adminAnalyticsRoutes.js";
+import paymentRoutes from "./routes/paymentRoutes.js";
+import orderRoutes from "./routes/orderRoutes.js";
+import returnRoutes from "./routes/returnRoutes.js";
+
+import {
+  apiLimiter,
+  sanitizeMongo,
+} from "./middleware/securityMiddleware.js";
+
+const app = express();
+
+// Security headers
+app.use(helmet());
+
+app.use(express.json({ limit: "1mb" }));
+
+app.use(sanitizeMongo);
+
+app.use(apiLimiter);
+// Allow frontend requests
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    credentials: true
+  })
+);
+
+// Log incoming requests
+app.use(morgan("dev"));
+
+// Parse JSON request bodies
+app.use(express.json({ limit: "10kb" }));
+app.use(cookieParser());
+// API routes
+app.use("/api/v1", healthRoutes);
+app.use("/api/v1/products", productRoutes);
+app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/cart", cartRoutes);
+app.use("/api/v1/wishlist", wishlistRoutes);
+app.use("/api/v1/coupons", couponRoutes);
+app.use("/api/v1/reviews", reviewRoutes);
+app.use("/api/v1/admin/orders", adminOrderRoutes);
+app.use("/api/v1/recommendations", recommendationRoutes);
+app.use("/api/v1/recently-viewed", recentlyViewedRoutes);
+app.use("/api/v1/chatbot", chatbotRoutes);
+app.use("/api/v1/ai", aiRoutes);
+app.use("/api/v1/admin/analytics", adminAnalyticsRoutes);
+app.use("/api/v1/admin/customers", adminCustomerRoutes);
+app.use("/api/v1/payments", paymentRoutes);
+app.use("/api/v1/orders", orderRoutes);
+app.use("/api/v1/returns", returnRoutes);
+app.use("/api/v1/inventory", inventoryRoutes);
+
+
+// Handle unknown routes
+app.use(notFound);
+
+// Handle application errors
+app.use(errorHandler);
+
+export default app;
+
+
+
+========== backend/src/middleware/errorHandler.js ==========
+export function errorHandler(err, req, res, next) {
+  const statusCode = err.statusCode || 500;
+
+  res.status(statusCode).json({
+    success: false,
+    message: err.message || "Internal server error",
+    ...(process.env.NODE_ENV === "development" && {
+      stack: err.stack
+    })
+  });
+}
+
+
+========== backend/src/middleware/securityMiddleware.js ==========
+
+import rateLimit from "express-rate-limit";
+
+// General API rate limiter
+export const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many requests. Please try again later.",
+  },
+});
+
+// Authentication rate limiter
+export const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many authentication attempts. Try again later.",
+  },
+});
+
+// Recursively remove MongoDB operator and dotted keys
+const sanitizeObject = (value) => {
+  if (Array.isArray(value)) {
+    return value.map(sanitizeObject);
+  }
+
+  if (value && typeof value === "object") {
+    for (const key of Object.keys(value)) {
+      if (key.startsWith("$") || key.includes(".")) {
+        delete value[key];
+      } else {
+        value[key] = sanitizeObject(value[key]);
+      }
+    }
+  }
+
+  return value;
+};
+
+// Express 5-compatible MongoDB query sanitization
+export const sanitizeMongo = (req, res, next) => {
+  try {
+    if (req.body && typeof req.body === "object") {
+      req.body = sanitizeObject(req.body);
+    }
+
+    const safeQuery = sanitizeObject({ ...req.query });
+
+    Object.defineProperty(req, "query", {
+      value: safeQuery,
+      writable: true,
+      configurable: true,
+      enumerable: true,
+    });
+
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+
+========== backend/src/middleware/authMiddleware.js ==========
+import jwt from "jsonwebtoken";
+import User from "../models/User.js";
+
+export async function protect(req, res, next) {
+  try {
+    const token = req.cookies?.accessToken;
+
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        message: "Please log in to access this resource"
+      });
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    const user = await User.findById(decoded.sub);
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User account not found"
+      });
+    }
+
+    req.user = user;
+
+    next();
+  } catch (error) {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid or expired authentication"
+    });
+  }
+}
+
+// Role-based authorization
+export function authorizeRoles(...allowedRoles) {
+  return (req, res, next) => {
+    if (!req.user || !allowedRoles.includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to perform this action"
+      });
+    }
+
+    next();
+  };
+}
+// Optional authentication: allows both guests and logged-in users
+export async function optionalProtect(req, res, next) {
+  try {
+    const token = req.cookies?.accessToken;
+
+    // Guest visitor
+    if (!token) {
+      req.user = null;
+      return next();
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.sub);
+
+    req.user = user || null;
+    return next();
+  } catch (error) {
+    // Invalid or expired token: continue as guest
+    req.user = null;
+    return next();
+  }
+}
+
+
+========== backend/src/controllers/authController.js ==========
+import jwt from "jsonwebtoken";
+import User from "../models/User.js";
+import {
+  registerSchema,
+  loginSchema
+} from "../validators/authValidator.js";
+
+const COOKIE_NAME = "accessToken";
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/",
+  maxAge: 24 * 60 * 60 * 1000
+};
+
+function createToken(userId) {
+  return jwt.sign(
+    { sub: userId },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: process.env.JWT_EXPIRES_IN || "1d"
+    }
+  );
+}
+
+function sendUserResponse(res, user, statusCode = 200) {
+  const token = createToken(user._id.toString());
+
+  res.cookie(COOKIE_NAME, token, cookieOptions);
+
+  return res.status(statusCode).json({
+    success: true,
+    message: "Authentication successful",
+    data: {
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role
+      }
+    }
+  });
+}
+
+// REGISTER
+export async function register(req, res) {
+  const validation = registerSchema.safeParse(req.body);
+
+  if (!validation.success) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid registration details",
+      errors: validation.error.flatten()
+    });
+  }
+
+  const { name, email, password } = validation.data;
+
+  const existingUser = await User.findOne({
+    email: email.toLowerCase()
+  });
+
+  if (existingUser) {
+    return res.status(409).json({
+      success: false,
+      message: "An account with this email already exists"
+    });
+  }
+
+  // Public registration always creates a customer.
+  // Never accept the role from req.body.
+  const user = await User.create({
+    name,
+    email: email.toLowerCase(),
+    password
+  });
+
+  return sendUserResponse(res, user, 201);
+}
+
+// LOGIN
+export async function login(req, res) {
+  const validation = loginSchema.safeParse(req.body);
+
+  if (!validation.success) {
+    return res.status(400).json({
+      success: false,
+      message: "Please enter a valid email and password"
+    });
+  }
+
+  const { email, password } = validation.data;
+
+  const user = await User.findOne({
+    email: email.toLowerCase()
+  }).select("+password");
+
+  if (!user) {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid email or password"
+    });
+  }
+
+  const passwordMatches = await user.comparePassword(password);
+
+  if (!passwordMatches) {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid email or password"
+    });
+  }
+
+  return sendUserResponse(res, user);
+}
+
+// CURRENT LOGGED-IN USER
+export async function getMe(req, res) {
+  return res.status(200).json({
+    success: true,
+    data: {
+      user: {
+        id: req.user._id,
+        name: req.user.name,
+        email: req.user.email,
+        role: req.user.role
+      }
+    }
+  });
+}
+
+// LOGOUT
+export async function logout(req, res) {
+  res.clearCookie(COOKIE_NAME, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/"
+  });
+
+  return res.status(200).json({
+    success: true,
+    message: "Logged out successfully"
+  });
+}
+
+
+========== backend/src/controllers/productController.js ==========
+
+import mongoose from "mongoose";
+import Product from "../models/Product.js";
+
+import {
+  createProductSchema,
+  updateProductSchema
+} from "../validators/productValidator.js";
+
+// Escape special regular-expression characters
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// ==========================================
+// CREATE PRODUCT
+// POST /api/v1/products
+// ==========================================
+
+export async function createProduct(req, res, next) {
+  try {
+    const validation = createProductSchema.safeParse(req.body);
+
+    if (!validation.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: validation.error.issues
+      });
+    }
+
+    const product = await Product.create(validation.data);
+
+    return res.status(201).json({
+      success: true,
+      message: "Product created successfully",
+      data: product
+    });
+
+  } catch (error) {
+    next(error);
+  }
+}
+
+// ==========================================
+// GET ALL PRODUCTS
+// SEARCH + FILTER + SORT + PAGINATION
+// GET /api/v1/products
+// ==========================================
+
+export async function getProducts(req, res, next) {
+  try {
+    const {
+      search,
+      category,
+      minPrice,
+      maxPrice,
+      sort = "newest",
+      page = "1",
+      limit = "10"
+    } = req.query;
+
+    // Validate pagination
+    const pageNumber = Number(page);
+    const limitNumber = Number(limit);
+
+    if (
+      !Number.isInteger(pageNumber) ||
+      pageNumber < 1 ||
+      !Number.isInteger(limitNumber) ||
+      limitNumber < 1 ||
+      limitNumber > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid page or limit. Limit must be between 1 and 100."
+      });
+    }
+
+    // Validate price range
+    const min = minPrice === undefined ? undefined : Number(minPrice);
+    const max = maxPrice === undefined ? undefined : Number(maxPrice);
+
+    if (
+      (min !== undefined && (!Number.isFinite(min) || min < 0)) ||
+      (max !== undefined && (!Number.isFinite(max) || max < 0)) ||
+      (min !== undefined && max !== undefined && min > max)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid price range"
+      });
+    }
+
+    // Build MongoDB filter
+    const filter = {
+      isActive: true
+    };
+
+    // Search products by name, description or brand
+    if (search) {
+      const searchText = String(search).trim().slice(0, 100);
+
+      if (searchText) {
+        const safeSearch = escapeRegex(searchText);
+
+        filter.$or = [
+          {
+            name: {
+              $regex: safeSearch,
+              $options: "i"
+            }
+          },
+          {
+            description: {
+              $regex: safeSearch,
+              $options: "i"
+            }
+          },
+          {
+            brand: {
+              $regex: safeSearch,
+              $options: "i"
+            }
+          }
+        ];
+      }
+    }
+
+    // Category filtering
+    if (category) {
+      filter.category = String(category).trim();
+    }
+
+    // Price filtering
+    if (min !== undefined || max !== undefined) {
+      filter.price = {};
+
+      if (min !== undefined) {
+        filter.price.$gte = min;
+      }
+
+      if (max !== undefined) {
+        filter.price.$lte = max;
+      }
+    }
+
+    // Sorting options
+    const sortOptions = {
+      newest: { createdAt: -1 },
+      oldest: { createdAt: 1 },
+      price_asc: { price: 1 },
+      price_desc: { price: -1 },
+      rating_desc: { rating: -1 }
+    };
+
+    if (!sortOptions[sort]) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid sort option",
+        allowedSortOptions: Object.keys(sortOptions)
+      });
+    }
+
+    // Pagination calculation
+    const skip = (pageNumber - 1) * limitNumber;
+
+    // Fetch products and count matching documents concurrently
+    const [products, totalProducts] = await Promise.all([
+      Product.find(filter)
+        .sort(sortOptions[sort])
+        .skip(skip)
+        .limit(limitNumber),
+
+      Product.countDocuments(filter)
+    ]);
+
+    const totalPages = Math.ceil(totalProducts / limitNumber);
+
+    return res.status(200).json({
+      success: true,
+      message: "Products retrieved successfully",
+      data: products,
+      pagination: {
+        currentPage: pageNumber,
+        limit: limitNumber,
+        totalProducts,
+        totalPages,
+        hasNextPage: pageNumber < totalPages,
+        hasPreviousPage: pageNumber > 1
+      }
+    });
+
+  } catch (error) {
+    next(error);
+  }
+}
+
+// ==========================================
+// GET PRODUCT BY ID
+// GET /api/v1/products/:id
+// ==========================================
+
+export async function getProductById(req, res, next) {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid product ID"
+      });
+    }
+
+    const product = await Product.findById(id);
+
+    if (!product || !product.isActive) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Product retrieved successfully",
+      data: product
+    });
+
+  } catch (error) {
+    next(error);
+  }
+}
+
+// ==========================================
+// UPDATE PRODUCT
+// PUT /api/v1/products/:id
+// ==========================================
+
+export async function updateProduct(req, res, next) {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid product ID"
+      });
+    }
+
+    const validation = updateProductSchema.safeParse(req.body);
+
+    if (!validation.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: validation.error.issues
+      });
+    }
+
+    const product = await Product.findByIdAndUpdate(
+      id,
+      validation.data,
+      {
+        new: true,
+        runValidators: true
+      }
+    );
+
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Product updated successfully",
+      data: product
+    });
+
+  } catch (error) {
+    next(error);
+  }
+}
+
+// ==========================================
+// DELETE PRODUCT (SOFT DELETE)
+// DELETE /api/v1/products/:id
+// ==========================================
+
+export async function deleteProduct(req, res, next) {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid product ID"
+      });
+    }
+
+    const product = await Product.findByIdAndUpdate(
+      id,
+      {
+        isActive: false
+      },
+      {
+        new: true
+      }
+    );
+
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Product deactivated successfully"
+    });
+
+  } catch (error) {
+    next(error);
+  }
+}
+
+
+
+========== backend/src/routes/authRoutes.js ==========
+import express from "express";
+
+import {
+  register,
+  login,
+  getMe,
+  logout,
+} from "../controllers/authController.js";
+
+import { protect } from "../middleware/authMiddleware.js";
+import { authLimiter } from "../middleware/securityMiddleware.js";
+
+const router = express.Router();
+
+router.post("/register", authLimiter, register);
+router.post("/login", authLimiter, login);
+router.get("/me", protect, getMe);
+router.post("/logout", protect, logout);
+
+export default router;
+
+
+========== backend/src/routes/productRoutes.js ==========
+
+import express from "express";
+
+import {
+  searchProductImages,
+  bulkImportDemoProducts,
+  repairProductImages
+} from "../controllers/productImageController.js";
+
+import {
+  createProduct,
+  getProducts,
+  getProductById,
+  updateProduct,
+  deleteProduct
+} from "../controllers/productController.js";
+
+
+import {
+  protect,
+  authorizeRoles
+} from "../middleware/authMiddleware.js";
+
+const router = express.Router();
+
+// Public routes
+router.get("/", getProducts);
+router.get("/images/search", searchProductImages);
+router.post(
+  "/images/repair",
+  protect,
+  authorizeRoles("admin"),
+  repairProductImages
+);
+router.get("/:id", getProductById);
+
+// Admin-only bulk import
+router.post(
+  "/bulk-import",
+  protect,
+  authorizeRoles("admin"),
+  bulkImportDemoProducts
+);
+
+// Admin-only product management
+router.post(
+  "/",
+  protect,
+  authorizeRoles("admin"),
+  createProduct
+);
+
+router.put(
+  "/:id",
+  protect,
+  authorizeRoles("admin"),
+  updateProduct
+);
+
+router.delete(
+  "/:id",
+  protect,
+  authorizeRoles("admin"),
+  deleteProduct
+);
+
+export default router;
+
+
+
+========== backend/src/models/User.js ==========
+
+import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
+
+const userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, "Name is required"],
+      trim: true,
+      minlength: 2,
+      maxlength: 80
+    },
+
+    email: {
+      type: String,
+      required: [true, "Email is required"],
+      unique: true,
+      lowercase: true,
+      trim: true
+    },
+
+    password: {
+      type: String,
+      required: [true, "Password is required"],
+      minlength: 8,
+      select: false
+    },
+
+    role: {
+      type: String,
+      enum: ["customer", "admin"],
+      default: "customer"
+    }
+  },
+  {
+    timestamps: true
+  }
+);
+
+userSchema.pre("save", async function () {
+  if (!this.isModified("password")) {
+    return;
+  }
+
+  this.password = await bcrypt.hash(this.password, 12);
+});
+
+userSchema.methods.comparePassword = async function (
+  candidatePassword
+) {
+  return bcrypt.compare(candidatePassword, this.password);
+};
+
+const User = mongoose.model("User", userSchema);
+
+export default User;
+
+
+
+========== backend/src/models/Product.js ==========
+
+import mongoose from "mongoose";
+
+const productSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, "Product name is required"],
+      trim: true,
+      minlength: 2,
+      maxlength: 120
+    },
+
+    description: {
+      type: String,
+      required: [true, "Product description is required"],
+      trim: true,
+      maxlength: 2000
+    },
+
+    price: {
+      type: Number,
+      required: [true, "Product price is required"],
+      min: 0
+    },
+
+    category: {
+      type: String,
+      required: [true, "Product category is required"],
+      trim: true
+    },
+
+    brand: {
+      type: String,
+      trim: true,
+      default: "Generic"
+    },
+
+    image: {
+      type: String,
+      trim: true,
+      default: ""
+    },
+    imageAttribution: {
+  photographer: {
+    type: String,
+    default: ""
+  },
+  license: {
+    type: String,
+    default: ""
+  },
+  licenseUrl: {
+    type: String,
+    default: ""
+  },
+  sourceUrl: {
+    type: String,
+    default: ""
+  }
+},
+
+    stock: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+
+    rating: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5
+    },
+
+    isActive: {
+      type: Boolean,
+      default: true
+    }
+  },
+  {
+    timestamps: true
+  }
+);
+
+productSchema.index({ name: 1, category: 1 });
+
+const Product = mongoose.model("Product", productSchema);
+
+export default Product;
+
+
+
+========== frontend/src/App.jsx ==========
+
+import { Routes, Route } from "react-router-dom";
+
+import AdminInventory from "./pages/AdminInventory";
+import Navbar from "./components/Navbar";
+import ProtectedRoute from "./components/ProtectedRoute";
+import WishlistPage from "./pages/WishlistPage";
+import AdminOrders from "./pages/AdminOrders";
+import AdminProducts from "./pages/AdminProducts";
+import Home from "./pages/Home";
+import Products from "./pages/Products";
+import ProductDetails from "./pages/ProductDetails";
+import CartPage from "./pages/CartPage";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import NotFound from "./pages/NotFound";
+import Checkout from "./pages/Checkout";
+import MyOrders from "./pages/MyOrders";
+import OrderDetails from "./pages/OrderDetails";
+import Chatbot from "./components/Chatbot";
+import AdminAnalytics from "./pages/AdminAnalytics";
+import AdminCustomers from "./pages/AdminCustomers";
+import AdminReturns from "./pages/AdminReturns";
+
+import { useCart } from "./hooks/useCart";
+
+import "./App.css";
+
+function App() {
+  const { cartCount } = useCart();
+
+  return (
+    <div className="app">
+      <Navbar cartCount={cartCount} />
+
+      <Routes>
+        <Route path="/" element={<Home />} />
+
+        <Route
+          path="/admin/products"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AdminProducts />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route path="/products" element={<Products />} />
+
+        <Route
+          path="/checkout"
+          element={
+            <ProtectedRoute>
+              <Checkout />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/inventory"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AdminInventory />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/analytics"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AdminAnalytics />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/customers"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AdminCustomers />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/returns"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AdminReturns />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/orders"
+          element={
+            <ProtectedRoute>
+              <MyOrders />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/orders"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AdminOrders />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/orders/:id"
+          element={
+            <ProtectedRoute>
+              <OrderDetails />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/products/:id"
+          element={<ProductDetails />}
+        />
+
+        <Route
+          path="/cart"
+          element={
+            <ProtectedRoute>
+              <CartPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/wishlist"
+          element={
+            <ProtectedRoute>
+              <WishlistPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route path="/login" element={<Login />} />
+
+        <Route
+          path="/register"
+          element={<Register />}
+        />
+
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+
+      <footer className="footer">
+        <p>Â© 2026 ShopGenius AI. All rights reserved.</p>
+      </footer>
+
+      <Chatbot />
+    </div>
+  );
+}
+
+export default App;
+
+
+
+========== frontend/src/services/api.js ==========
+import axios from "axios";
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || "/api/v1",
+  withCredentials: true,
+  timeout: 15000,
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    console.error("API Error:", error.message);
+    console.error("API URL:", error.config?.url);
+    return Promise.reject(error);
+  }
+);
+
+export default api;
+
+
+
+
+========== frontend/src/app/store.js ==========
+
+import { configureStore } from "@reduxjs/toolkit";
+
+import productReducer from "../features/products/productSlice";
+
+export const store = configureStore({
+  reducer: {
+    products: productReducer
+  }
+});
+
+

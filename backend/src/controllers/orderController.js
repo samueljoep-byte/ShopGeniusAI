@@ -5,6 +5,8 @@ import Cart from "../models/Cart.js";
 import Product from "../models/Product.js";
 import { sendOrderConfirmationEmail } from "../services/emailService.js";
 
+const INVENTORY_RESERVATION_MINUTES = 15;
+
 // CREATE ORDER FROM CART
 export async function createOrder(req, res) {
   const {
@@ -31,28 +33,28 @@ export async function createOrder(req, res) {
   ) {
     return res.status(400).json({
       success: false,
-      message: "Complete shipping address is required",
+      message: "Complete shipping address is required.",
     });
   }
 
   if (!/^[0-9]{10}$/.test(shippingAddress.phone)) {
     return res.status(400).json({
       success: false,
-      message: "Enter a valid 10-digit phone number",
+      message: "Enter a valid 10-digit phone number.",
     });
   }
 
   if (!/^[0-9]{6}$/.test(shippingAddress.postalCode)) {
     return res.status(400).json({
       success: false,
-      message: "Enter a valid 6-digit postal code",
+      message: "Enter a valid 6-digit postal code.",
     });
   }
 
   if (!["cod", "razorpay"].includes(paymentMethod)) {
     return res.status(400).json({
       success: false,
-      message: "Invalid payment method",
+      message: "Invalid payment method.",
     });
   }
 
@@ -67,7 +69,7 @@ export async function createOrder(req, res) {
       }).session(session);
 
       if (!cart || cart.items.length === 0) {
-        const error = new Error("Your cart is empty");
+        const error = new Error("Your cart is empty.");
         error.statusCode = 400;
         throw error;
       }
@@ -76,6 +78,14 @@ export async function createOrder(req, res) {
       let subtotal = 0;
 
       for (const cartItem of cart.items) {
+        const quantity = Number(cartItem.quantity);
+
+        if (!Number.isInteger(quantity) || quantity <= 0) {
+          const error = new Error("Invalid product quantity.");
+          error.statusCode = 400;
+          throw error;
+        }
+
         const product = await Product.findOne({
           _id: cartItem.product,
           isActive: true,
@@ -83,52 +93,53 @@ export async function createOrder(req, res) {
 
         if (!product) {
           const error = new Error(
-            "A product in your cart is unavailable"
+            "A product in your cart is unavailable."
           );
           error.statusCode = 400;
           throw error;
         }
-
-        if (product.stock < cartItem.quantity) {
-          const error = new Error(
-            `Insufficient stock for ${product.name}`
-          );
-          error.statusCode = 400;
-          throw error;
-        }
-
-        subtotal += product.price * cartItem.quantity;
-
-        orderItems.push({
-          product: product._id,
-          name: product.name,
-          image: product.image,
-          price: product.price,
-          quantity: cartItem.quantity,
-        });
 
         const stockUpdate = await Product.updateOne(
           {
             _id: product._id,
-            stock: { $gte: cartItem.quantity },
+            isActive: true,
+            stock: { $gte: quantity },
           },
           {
-            $inc: { stock: -cartItem.quantity },
+            $inc: { stock: -quantity },
           },
           { session }
         );
 
         if (stockUpdate.modifiedCount !== 1) {
           const error = new Error(
-            `Stock changed for ${product.name}. Please try again.`
+            `Insufficient stock for ${product.name}. Please try again.`
           );
           error.statusCode = 409;
           throw error;
         }
+
+        subtotal += product.price * quantity;
+
+        orderItems.push({
+          product: product._id,
+          name: product.name,
+          image: product.image,
+          price: product.price,
+          quantity,
+        });
       }
 
       const shippingFee = subtotal >= 1000 ? 0 : 80;
       const totalAmount = subtotal + shippingFee;
+
+      const reservationExpiry =
+        paymentMethod === "razorpay"
+          ? new Date(
+              Date.now() +
+              INVENTORY_RESERVATION_MINUTES * 60 * 1000
+            )
+          : null;
 
       const [order] = await Order.create(
         [
@@ -145,11 +156,25 @@ export async function createOrder(req, res) {
             paymentMethod,
             paymentStatus: "pending",
             orderStatus: "placed",
+
+            // Razorpay stock is temporarily reserved.
+            // COD stock is immediately deducted.
+            inventoryStatus:
+              paymentMethod === "razorpay"
+                ? "reserved"
+                : "deducted",
+
+            inventoryReservedUntil: reservationExpiry,
+            stockRestored: false,
+
             statusHistory: [
               {
                 status: "placed",
                 updatedAt: new Date(),
-                note: "Order placed successfully",
+                note:
+                  paymentMethod === "razorpay"
+                    ? "Order placed and inventory reserved for 15 minutes."
+                    : "Order placed and inventory deducted.",
               },
             ],
           },
@@ -163,17 +188,25 @@ export async function createOrder(req, res) {
       createdOrder = order;
     });
 
-    // Send email without affecting successful order creation.
-    const orderForEmail = {
-      ...createdOrder.toObject(),
-      userEmail: req.user.email,
-    };
-
-    await sendOrderConfirmationEmail(orderForEmail);
+    // Email errors must not affect committed orders.
+    try {
+      await sendOrderConfirmationEmail({
+        ...createdOrder.toObject(),
+        userEmail: req.user.email,
+      });
+    } catch (emailError) {
+      console.error(
+        "Order confirmation email failed:",
+        emailError.message
+      );
+    }
 
     return res.status(201).json({
       success: true,
-      message: "Order placed successfully",
+      message:
+        paymentMethod === "razorpay"
+          ? "Order placed. Complete payment within 15 minutes."
+          : "Order placed successfully.",
       data: createdOrder,
     });
   } catch (error) {
@@ -181,7 +214,7 @@ export async function createOrder(req, res) {
 
     return res.status(error.statusCode || 500).json({
       success: false,
-      message: error.message || "Unable to place order",
+      message: error.message || "Unable to place order.",
     });
   } finally {
     await session.endSession();
@@ -201,9 +234,11 @@ export async function getMyOrders(req, res) {
       data: orders,
     });
   } catch (error) {
+    console.error("Get my orders error:", error);
+
     return res.status(500).json({
       success: false,
-      message: "Unable to fetch orders",
+      message: "Unable to fetch orders.",
     });
   }
 }
@@ -216,7 +251,7 @@ export async function getOrderById(req, res) {
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid order ID",
+        message: "Invalid order ID.",
       });
     }
 
@@ -228,7 +263,7 @@ export async function getOrderById(req, res) {
     if (!order) {
       return res.status(404).json({
         success: false,
-        message: "Order not found",
+        message: "Order not found.",
       });
     }
 
@@ -237,9 +272,11 @@ export async function getOrderById(req, res) {
       data: order,
     });
   } catch (error) {
+    console.error("Get order error:", error);
+
     return res.status(500).json({
       success: false,
-      message: "Unable to fetch order",
+      message: "Unable to fetch order.",
     });
   }
 }

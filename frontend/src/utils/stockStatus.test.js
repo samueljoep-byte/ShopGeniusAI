@@ -19,3 +19,4 @@ describe("Inventory stock status", () => {
     expect(getStockStatus(15, 20).label).toBe("Low stock");
   });
 });
+

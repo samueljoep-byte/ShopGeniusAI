@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { useCart } from "../context/CartContext";
+import { useCart } from "../hooks/useCart";
 import { createOrder } from "../services/orderService";
 
 import {
@@ -328,3 +328,4 @@ const Checkout = () => {
 };
 
 export default Checkout;
+

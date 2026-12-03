@@ -21,3 +21,4 @@ const recentlyViewedService = {
 };
 
 export default recentlyViewedService;
+
