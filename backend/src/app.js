@@ -2,12 +2,11 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
+import cookieParser from "cookie-parser";
+
 import inventoryRoutes from "./routes/inventoryRoutes.js";
 import productRoutes from "./routes/productRoutes.js";
-import cookieParser from "cookie-parser";
 import healthRoutes from "./routes/healthRoutes.js";
-import { notFound } from "./middleware/notFound.js";
-import { errorHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./routes/authRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
 import couponRoutes from "./routes/couponRoutes.js";
@@ -24,35 +23,59 @@ import paymentRoutes from "./routes/paymentRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import returnRoutes from "./routes/returnRoutes.js";
 
+import { notFound } from "./middleware/notFound.js";
+import { errorHandler } from "./middleware/errorHandler.js";
 import {
   apiLimiter,
-  sanitizeMongo,
+  sanitizeMongo
 } from "./middleware/securityMiddleware.js";
 
 const app = express();
 
+const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
 // Security headers
 app.use(helmet());
 
-app.use(express.json({ limit: "1mb" }));
-
-app.use(sanitizeMongo);
-
-app.use(apiLimiter);
-// Allow frontend requests
+// CORS must run before rate limiting and routes so browser clients
+// receive the correct CORS headers on successful and error responses.
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
-    credentials: true
+    origin(origin, callback) {
+      // Requests without an Origin header are typically server-to-server
+      // or local health checks; browser origins must be explicitly allowed.
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(null, false);
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    optionsSuccessStatus: 204
   })
 );
 
-// Log incoming requests
-app.use(morgan("dev"));
+// Request logging
+app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 
-// Parse JSON request bodies
-app.use(express.json({ limit: "10kb" }));
+// Parse request bodies once, with a clear payload limit.
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+
+// Cookies are required by the access-token authentication middleware.
 app.use(cookieParser());
+
+// Sanitize parsed request data before it reaches route handlers.
+app.use(sanitizeMongo);
+
+// Apply the general API rate limit after CORS and parsing middleware.
+app.use(apiLimiter);
+
 // API routes
 app.use("/api/v1", healthRoutes);
 app.use("/api/v1/products", productRoutes);
@@ -73,11 +96,8 @@ app.use("/api/v1/orders", orderRoutes);
 app.use("/api/v1/returns", returnRoutes);
 app.use("/api/v1/inventory", inventoryRoutes);
 
-
-// Handle unknown routes
+// Unknown routes and centralized errors must remain last.
 app.use(notFound);
-
-// Handle application errors
 app.use(errorHandler);
 
 export default app;
