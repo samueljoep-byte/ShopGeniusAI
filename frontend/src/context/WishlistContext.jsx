@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState
@@ -17,12 +18,26 @@ import { useAuth } from "./AuthContext";
 const WishlistContext = createContext(null);
 
 function getProductsFromResponse(result) {
-  const products = result?.data?.products;
-  return Array.isArray(products) ? products : [];
+  const candidates = [
+    result?.data?.products,
+    result?.data?.data?.products,
+    result?.products,
+    result?.data
+  ];
+
+  return candidates.find(Array.isArray) || [];
 }
 
 function getProductId(product) {
   return String(product?._id || product?.id || "");
+}
+
+function getErrorMessage(error) {
+  return (
+    error?.response?.data?.message ||
+    error?.message ||
+    "Unable to load your wishlist. Please try again."
+  );
 }
 
 export function WishlistProvider({ children }) {
@@ -30,6 +45,32 @@ export function WishlistProvider({ children }) {
 
   const [wishlist, setWishlist] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+
+  const refreshWishlist = useCallback(async () => {
+    if (!isAuthenticated) {
+      setWishlist([]);
+      setLoadError("");
+      return [];
+    }
+
+    setLoading(true);
+    setLoadError("");
+
+    try {
+      const result = await getWishlist();
+      const products = getProductsFromResponse(result);
+      setWishlist(products);
+      return products;
+    } catch (error) {
+      const message = getErrorMessage(error);
+      console.error("Wishlist loading failed:", error);
+      setLoadError(message);
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,15 +80,16 @@ export function WishlistProvider({ children }) {
 
       if (!isAuthenticated) {
         setWishlist([]);
+        setLoadError("");
         setLoading(false);
         return;
       }
 
       setLoading(true);
+      setLoadError("");
 
       try {
         const result = await getWishlist();
-
         if (!cancelled) {
           setWishlist(getProductsFromResponse(result));
         }
@@ -55,6 +97,7 @@ export function WishlistProvider({ children }) {
         if (!cancelled) {
           console.error("Wishlist loading failed:", error);
           setWishlist([]);
+          setLoadError(getErrorMessage(error));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -80,6 +123,7 @@ export function WishlistProvider({ children }) {
 
     const result = await addWishlistAPI(productId);
     setWishlist(getProductsFromResponse(result));
+    setLoadError("");
     return result;
   }
 
@@ -90,12 +134,14 @@ export function WishlistProvider({ children }) {
 
     const result = await removeWishlistAPI(String(productId));
     setWishlist(getProductsFromResponse(result));
+    setLoadError("");
     return result;
   }
 
   async function clearWishlist() {
     const result = await clearWishlistAPI();
     setWishlist(getProductsFromResponse(result));
+    setLoadError("");
     return result;
   }
 
@@ -112,6 +158,8 @@ export function WishlistProvider({ children }) {
         wishlist,
         wishlistCount: wishlist.length,
         loading,
+        loadError,
+        refreshWishlist,
         addToWishlist,
         removeFromWishlist,
         clearWishlist,
