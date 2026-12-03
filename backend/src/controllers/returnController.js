@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import Razorpay from "razorpay";
 
 import Order from "../models/Order.js";
-import Product from "../models/Product.js";
+import { releaseOrderInventory } from "../services/inventoryReservationService.js";
 
 // --------------------------------------------------
 // RAZORPAY CLIENT
@@ -122,45 +122,20 @@ export const cancelOrder = async (req, res) => {
         throw error;
       }
 
-      if (!order.stockRestored) {
-        for (const item of order.items) {
-          const result = await Product.updateOne(
-            {
-              _id: item.product,
-              isActive: true
-            },
-            {
-              $inc: {
-                stock: item.quantity
-              }
-            },
-            {
-              session
-            }
-          );
+      const released = await releaseOrderInventory(
+        order,
+        session,
+        reason || "Cancelled by customer."
+      );
 
-          if (result.matchedCount !== 1) {
-            const error = new Error(
-              "Unable to restore product inventory."
-            );
-            error.statusCode = 409;
-            throw error;
-          }
-        }
-
-        order.stockRestored = true;
+      if (!released) {
+        const error = new Error("Inventory was already released or the order changed. Please refresh.");
+        error.statusCode = 409;
+        throw error;
       }
 
-      order.orderStatus = "cancelled";
+      updatedOrder = await Order.findById(id).session(session);
 
-      order.statusHistory.push({
-        status: "cancelled",
-        note: reason || "Cancelled by customer."
-      });
-
-      await order.save({ session });
-
-      updatedOrder = order;
     });
 
     return res.status(200).json({
