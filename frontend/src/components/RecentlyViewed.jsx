@@ -1,6 +1,7 @@
+
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../hooks/useAuth";
 import recentlyViewedService from "../services/recentlyViewedService";
 import ProductCard from "./ProductCard";
 
@@ -19,8 +20,10 @@ function RecentlyViewed() {
       }
 
       setLoading(true);
+
       try {
         const response = await recentlyViewedService.getAll();
+
         if (active) {
           setProducts(response.data?.products || []);
         }
@@ -32,6 +35,7 @@ function RecentlyViewed() {
     }
 
     loadRecentlyViewed();
+
     return () => {
       active = false;
     };
@@ -42,7 +46,7 @@ function RecentlyViewed() {
       await recentlyViewedService.clear();
       setProducts([]);
     } catch {
-      // Keep the current list visible if the server cannot clear it.
+      // Keep the current list visible if clearing fails.
     }
   }
 
@@ -62,6 +66,7 @@ function RecentlyViewed() {
             Pick up where you left off.
           </p>
         </div>
+
         {products.length > 0 && (
           <button
             type="button"
@@ -90,8 +95,12 @@ function RecentlyViewed() {
           Showing your 4 most recent products.
         </p>
       )}
+
       <div className="mt-5 text-center">
-        <Link to="/products" className="font-semibold text-indigo-600 hover:text-indigo-800">
+        <Link
+          to="/products"
+          className="font-semibold text-indigo-600 hover:text-indigo-800"
+        >
           Explore more products →
         </Link>
       </div>

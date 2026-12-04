@@ -26,7 +26,7 @@ export async function protect(req, res, next) {
     req.user = user;
 
     next();
-  } catch (error) {
+  } catch (_error) {
     return res.status(401).json({
       success: false,
       message: "Invalid or expired authentication"
@@ -63,7 +63,7 @@ export async function optionalProtect(req, res, next) {
 
     req.user = user || null;
     return next();
-  } catch (error) {
+  } catch (_error) {
     // Invalid or expired token: continue as guest
     req.user = null;
     return next();

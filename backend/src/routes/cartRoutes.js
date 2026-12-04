@@ -1,6 +1,6 @@
 
 import express from "express";
-import { authLimiter } from "../middleware/securityMiddleware.js";
+
 import {
   getCart,
   addToCart,

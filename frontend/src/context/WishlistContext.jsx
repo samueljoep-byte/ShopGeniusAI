@@ -1,10 +1,5 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState
-} from "react";
+
+import { useCallback, useEffect, useState } from "react";
 
 import {
   getWishlist,
@@ -13,9 +8,8 @@ import {
   clearWishlist as clearWishlistAPI
 } from "../services/wishlistService";
 
-import { useAuth } from "./AuthContext";
-
-const WishlistContext = createContext(null);
+import { useAuth } from "../hooks/useAuth";
+import WishlistContext from "./wishlistContextStore";
 
 function getProductsFromResponse(result) {
   const candidates = [
@@ -60,6 +54,7 @@ export function WishlistProvider({ children }) {
     try {
       const result = await getWishlist();
       const products = getProductsFromResponse(result);
+
       setWishlist(products);
       return products;
     } catch (error) {
@@ -90,6 +85,7 @@ export function WishlistProvider({ children }) {
 
       try {
         const result = await getWishlist();
+
         if (!cancelled) {
           setWishlist(getProductsFromResponse(result));
         }
@@ -100,7 +96,9 @@ export function WishlistProvider({ children }) {
           setLoadError(getErrorMessage(error));
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
@@ -117,6 +115,7 @@ export function WishlistProvider({ children }) {
     }
 
     const productId = getProductId(product);
+
     if (!productId) {
       throw new Error("This product does not have a valid ID");
     }
@@ -124,10 +123,15 @@ export function WishlistProvider({ children }) {
     const result = await addWishlistAPI(productId);
     setWishlist(getProductsFromResponse(result));
     setLoadError("");
+
     return result;
   }
 
   async function removeFromWishlist(productId) {
+    if (!isAuthenticated) {
+      throw new Error("Please log in to use your wishlist");
+    }
+
     if (!productId) {
       throw new Error("A valid product ID is required");
     }
@@ -135,21 +139,30 @@ export function WishlistProvider({ children }) {
     const result = await removeWishlistAPI(String(productId));
     setWishlist(getProductsFromResponse(result));
     setLoadError("");
+
     return result;
   }
 
   async function clearWishlist() {
+    if (!isAuthenticated) {
+      throw new Error("Please log in to use your wishlist");
+    }
+
     const result = await clearWishlistAPI();
     setWishlist(getProductsFromResponse(result));
     setLoadError("");
+
     return result;
   }
 
   function isInWishlist(productId) {
     const targetId = String(productId || "");
+
     if (!targetId) return false;
 
-    return wishlist.some((product) => getProductId(product) === targetId);
+    return wishlist.some(
+      (product) => getProductId(product) === targetId
+    );
   }
 
   return (
@@ -169,14 +182,4 @@ export function WishlistProvider({ children }) {
       {children}
     </WishlistContext.Provider>
   );
-}
-
-export function useWishlist() {
-  const context = useContext(WishlistContext);
-
-  if (!context) {
-    throw new Error("useWishlist must be used inside WishlistProvider");
-  }
-
-  return context;
 }

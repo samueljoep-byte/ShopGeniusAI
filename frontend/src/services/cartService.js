@@ -31,3 +31,4 @@ export async function clearCart() {
   const response = await api.delete("/cart");
   return response.data;
 }
+

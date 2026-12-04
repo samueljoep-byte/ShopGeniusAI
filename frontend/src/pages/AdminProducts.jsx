@@ -1,5 +1,6 @@
+
+import { useCallback, useEffect, useState } from "react";
 import BulkProductImporter from "../components/BulkProductImporter";
-import { useEffect, useState } from "react";
 
 import {
   getProducts,
@@ -19,6 +20,17 @@ const initialForm = {
   rating: "0"
 };
 
+// Fetch product data without changing component state.
+async function requestProducts() {
+  const response = await getProducts({
+    page: 1,
+    limit: 100,
+    sort: "newest"
+  });
+
+  return response.data || [];
+}
+
 function AdminProducts() {
   const [products, setProducts] = useState([]);
   const [form, setForm] = useState(initialForm);
@@ -28,30 +40,54 @@ function AdminProducts() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  async function loadProducts() {
+  // Reusable refresh function for user actions.
+  const loadProducts = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
 
-      const response = await getProducts({
-        page: 1,
-        limit: 100,
-        sort: "newest"
-      });
-
-      setProducts(response.data);
+      const data = await requestProducts();
+      setProducts(data);
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        "Unable to load products"
+          "Unable to load products"
       );
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
+  // Initial loading. No synchronous state updates inside the effect.
   useEffect(() => {
-    loadProducts();
+    let cancelled = false;
+
+    async function fetchInitialProducts() {
+      try {
+        const data = await requestProducts();
+
+        if (!cancelled) {
+          setProducts(data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err.response?.data?.message ||
+              "Unable to load products"
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchInitialProducts();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function handleChange(event) {
@@ -97,11 +133,10 @@ function AdminProducts() {
 
       resetForm();
       await loadProducts();
-
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        "Unable to save product"
+          "Unable to save product"
       );
     } finally {
       setSaving(false);
@@ -146,18 +181,16 @@ function AdminProducts() {
 
       setSuccess("Product deactivated successfully");
       await loadProducts();
-
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        "Unable to deactivate product"
+          "Unable to deactivate product"
       );
     }
   }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
-
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-slate-900">
           Product Management
@@ -166,34 +199,38 @@ function AdminProducts() {
         <p className="mt-2 text-slate-500">
           Manage your ShopGenius AI product catalog.
         </p>
+
         <BulkProductImporter onComplete={loadProducts} />
       </div>
 
       {error && (
-        <div className="mb-5 rounded-lg bg-red-50 p-4 text-red-700">
+        <div
+          role="alert"
+          className="mb-5 rounded-lg bg-red-50 p-4 text-red-700"
+        >
           {error}
         </div>
       )}
 
       {success && (
-        <div className="mb-5 rounded-lg bg-green-50 p-4 text-green-700">
+        <div
+          role="status"
+          className="mb-5 rounded-lg bg-green-50 p-4 text-green-700"
+        >
           {success}
         </div>
       )}
 
       {/* PRODUCT FORM */}
-
       <form
         onSubmit={handleSubmit}
         className="mb-10 space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
       >
-
         <h2 className="text-xl font-bold">
           {editingId ? "Edit Product" : "Add New Product"}
         </h2>
 
         <div className="grid gap-4 sm:grid-cols-2">
-
           <input
             name="name"
             value={form.name}
@@ -266,7 +303,6 @@ function AdminProducts() {
             placeholder="Image URL (optional)"
             className="rounded-lg border p-3 sm:col-span-2"
           />
-
         </div>
 
         <textarea
@@ -282,7 +318,6 @@ function AdminProducts() {
         />
 
         <div className="flex flex-wrap gap-3">
-
           <button
             disabled={saving}
             type="submit"
@@ -304,18 +339,24 @@ function AdminProducts() {
               Cancel Edit
             </button>
           )}
-
         </div>
       </form>
 
       {/* PRODUCT TABLE */}
-
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-
-        <div className="border-b p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
           <h2 className="text-xl font-bold">
             Existing Products ({products.length})
           </h2>
+
+          <button
+            type="button"
+            onClick={loadProducts}
+            disabled={loading}
+            className="rounded-lg border px-4 py-2 text-sm hover:bg-slate-50 disabled:opacity-50"
+          >
+            Refresh Products
+          </button>
         </div>
 
         {loading ? (
@@ -328,9 +369,7 @@ function AdminProducts() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-
             <table className="w-full text-left text-sm">
-
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
                   <th className="p-4">Product</th>
@@ -342,10 +381,8 @@ function AdminProducts() {
               </thead>
 
               <tbody className="divide-y">
-
                 {products.map((product) => (
                   <tr key={product._id}>
-
                     <td className="p-4 font-medium">
                       {product.name}
                     </td>
@@ -364,8 +401,8 @@ function AdminProducts() {
 
                     <td className="p-4">
                       <div className="flex gap-3">
-
                         <button
+                          type="button"
                           onClick={() => handleEdit(product)}
                           className="font-medium text-indigo-600"
                         >
@@ -373,28 +410,24 @@ function AdminProducts() {
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => handleDelete(product._id)}
                           className="font-medium text-red-600"
                         >
                           Deactivate
                         </button>
-
                       </div>
                     </td>
-
                   </tr>
                 ))}
-
               </tbody>
-
             </table>
-
           </div>
         )}
-
       </div>
     </div>
   );
 }
 
 export default AdminProducts;
+

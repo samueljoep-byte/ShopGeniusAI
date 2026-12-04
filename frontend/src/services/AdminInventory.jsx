@@ -2,6 +2,16 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
 
+async function requestInventory(lowStockOnly, threshold) {
+  const endpoint = lowStockOnly
+    ? `/inventory/low-stock?threshold=${threshold}`
+    : "/inventory";
+
+  const response = await api.get(endpoint);
+
+  return response.data.data || [];
+}
+
 export default function AdminInventory() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -16,24 +26,57 @@ export default function AdminInventory() {
       setLoading(true);
       setError("");
 
-      const endpoint = lowStockOnly
-        ? `/inventory/low-stock?threshold=${threshold}`
-        : "/inventory";
+      const data = await requestInventory(
+        lowStockOnly,
+        threshold
+      );
 
-      const response = await api.get(endpoint);
-      setProducts(response.data.data || []);
+      setProducts(data);
     } catch (err) {
       setError(
-        err.response?.data?.message || "Could not load inventory."
+        err.response?.data?.message ||
+          "Could not load inventory."
       );
     } finally {
       setLoading(false);
     }
   }, [lowStockOnly, threshold]);
 
+  // Load inventory when filters change.
   useEffect(() => {
-    fetchInventory();
-  }, [fetchInventory]);
+    let cancelled = false;
+
+    async function loadInventory() {
+      try {
+        const data = await requestInventory(
+          lowStockOnly,
+          threshold
+        );
+
+        if (!cancelled) {
+          setProducts(data);
+          setError("");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err.response?.data?.message ||
+              "Could not load inventory."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadInventory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lowStockOnly, threshold]);
 
   const updateStock = async (productId, newStock) => {
     const stock = Number(newStock);
@@ -48,13 +91,17 @@ export default function AdminInventory() {
       setError("");
       setMessage("");
 
-      await api.patch(`/inventory/${productId}/stock`, { stock });
+      await api.patch(`/inventory/${productId}/stock`, {
+        stock,
+      });
 
       setMessage("Stock updated successfully.");
+
       await fetchInventory();
     } catch (err) {
       setError(
-        err.response?.data?.message || "Stock update failed."
+        err.response?.data?.message ||
+          "Stock update failed."
       );
     } finally {
       setSavingId("");
@@ -62,11 +109,12 @@ export default function AdminInventory() {
   };
 
   const lowStockCount = products.filter(
-    (product) => product.stock <= threshold
+    (product) => Number(product.stock) <= threshold
   ).length;
 
   const totalUnits = products.reduce(
-    (total, product) => total + product.stock,
+    (total, product) =>
+      total + Number(product.stock || 0),
     0
   );
 
@@ -78,6 +126,7 @@ export default function AdminInventory() {
             <h1 className="text-3xl font-bold text-gray-900">
               Inventory Management
             </h1>
+
             <p className="mt-1 text-gray-500">
               Monitor product stock and manage inventory.
             </p>
@@ -85,9 +134,10 @@ export default function AdminInventory() {
 
           <button
             onClick={fetchInventory}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+            disabled={loading}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
           >
-            Refresh
+            {loading ? "Refreshing..." : "Refresh"}
           </button>
         </div>
 
@@ -105,20 +155,33 @@ export default function AdminInventory() {
 
         <div className="mb-6 grid gap-4 sm:grid-cols-3">
           <div className="rounded-xl bg-white p-5 shadow-sm">
-            <p className="text-sm text-gray-500">Products displayed</p>
-            <p className="mt-2 text-3xl font-bold">{products.length}</p>
+            <p className="text-sm text-gray-500">
+              Products displayed
+            </p>
+
+            <p className="mt-2 text-3xl font-bold">
+              {products.length}
+            </p>
           </div>
 
           <div className="rounded-xl bg-white p-5 shadow-sm">
-            <p className="text-sm text-gray-500">Low-stock products</p>
+            <p className="text-sm text-gray-500">
+              Low-stock products
+            </p>
+
             <p className="mt-2 text-3xl font-bold text-orange-600">
               {lowStockCount}
             </p>
           </div>
 
           <div className="rounded-xl bg-white p-5 shadow-sm">
-            <p className="text-sm text-gray-500">Total units displayed</p>
-            <p className="mt-2 text-3xl font-bold">{totalUnits}</p>
+            <p className="text-sm text-gray-500">
+              Total units displayed
+            </p>
+
+            <p className="mt-2 text-3xl font-bold">
+              {totalUnits}
+            </p>
           </div>
         </div>
 
@@ -127,8 +190,11 @@ export default function AdminInventory() {
             <input
               type="checkbox"
               checked={lowStockOnly}
-              onChange={(e) => setLowStockOnly(e.target.checked)}
+              onChange={(e) =>
+                setLowStockOnly(e.target.checked)
+              }
             />
+
             <span className="text-sm font-medium">
               Show low-stock products only
             </span>
@@ -136,12 +202,15 @@ export default function AdminInventory() {
 
           <label className="flex items-center gap-2 text-sm">
             Alert threshold:
+
             <input
               type="number"
               min="0"
               value={threshold}
               onChange={(e) =>
-                setThreshold(Math.max(0, Number(e.target.value)))
+                setThreshold(
+                  Math.max(0, Number(e.target.value))
+                )
               }
               className="w-20 rounded border p-2"
             />
@@ -150,7 +219,9 @@ export default function AdminInventory() {
 
         <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
           {loading ? (
-            <p className="p-6 text-center">Loading inventory...</p>
+            <p className="p-6 text-center">
+              Loading inventory...
+            </p>
           ) : products.length === 0 ? (
             <p className="p-6 text-center text-gray-500">
               No inventory products found.
@@ -179,6 +250,7 @@ export default function AdminInventory() {
                             className="h-12 w-12 rounded object-cover"
                           />
                         )}
+
                         <span className="font-medium">
                           {product.name}
                         </span>
@@ -211,6 +283,7 @@ export default function AdminInventory() {
 
                     <td className="p-4">
                       <StockEditor
+                        key={product._id}
                         product={product}
                         saving={savingId === product._id}
                         onSave={updateStock}
@@ -228,11 +301,9 @@ export default function AdminInventory() {
 }
 
 function StockEditor({ product, saving, onSave }) {
-  const [stock, setStock] = useState(String(product.stock));
-
-  useEffect(() => {
-    setStock(String(product.stock));
-  }, [product.stock]);
+  const [stock, setStock] = useState(
+    String(product.stock)
+  );
 
   return (
     <div className="flex items-center gap-2">
@@ -254,3 +325,4 @@ function StockEditor({ product, saving, onSave }) {
     </div>
   );
 }
+
