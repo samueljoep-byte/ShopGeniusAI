@@ -1,6 +1,6 @@
 
 import { describe, it, expect } from "vitest";
-import { getStockStatus } from "./stockStatus";
+import { getStockStatus } from "./stockstatus.js";
 
 describe("Inventory stock status", () => {
   it("should identify zero stock", () => {
@@ -19,3 +19,4 @@ describe("Inventory stock status", () => {
     expect(getStockStatus(15, 20).label).toBe("Low stock");
   });
 });
+

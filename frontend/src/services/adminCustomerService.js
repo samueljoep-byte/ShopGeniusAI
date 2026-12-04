@@ -10,3 +10,4 @@ export const getCustomerDetails = async (customerId) => {
   const response = await api.get(`/admin/customers/${customerId}`);
   return response.data.data;
 };
+

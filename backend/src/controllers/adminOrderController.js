@@ -1,46 +1,79 @@
 
+import mongoose from "mongoose";
 import Order from "../models/Order.js";
+import { releaseOrderInventory } from "../services/inventoryReservationService.js";
 
-// Get all customer orders (Admin only)
+// GET ALL CUSTOMER ORDERS
 export const getAllOrders = async (req, res, next) => {
   try {
-    const {
-      page = 1,
-      limit = 10,
-      status,
-      paymentStatus,
-    } = req.query;
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(
+      100,
+      Math.max(1, Number.parseInt(req.query.limit, 10) || 10)
+    );
+
+    const { status, paymentStatus } = req.query;
+
+    const allowedStatuses = [
+      "placed",
+      "confirmed",
+      "processing",
+      "shipped",
+      "delivered",
+      "cancelled",
+    ];
+
+    const allowedPaymentStatuses = [
+      "pending",
+      "paid",
+      "failed",
+      "refunded",
+    ];
+
+    if (status && !allowedStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order status.",
+      });
+    }
+
+    if (
+      paymentStatus &&
+      !allowedPaymentStatuses.includes(paymentStatus)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid payment status.",
+      });
+    }
 
     const filter = {};
 
-    if (status) {
-      filter.orderStatus = status;
-    }
+    if (status) filter.orderStatus = status;
+    if (paymentStatus) filter.paymentStatus = paymentStatus;
 
-    if (paymentStatus) {
-      filter.paymentStatus = paymentStatus;
-    }
-
-    const skip = (Number(page) - 1) * Number(limit);
+    const skip = (page - 1) * limit;
 
     const [orders, totalOrders] = await Promise.all([
       Order.find(filter)
         .populate("user", "name email")
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(Number(limit)),
+        .limit(limit)
+        .lean(),
+
       Order.countDocuments(filter),
     ]);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Orders retrieved successfully",
       data: orders,
       pagination: {
-        currentPage: Number(page),
-        limit: Number(limit),
+        currentPage: page,
+        limit,
         totalOrders,
-        totalPages: Math.ceil(totalOrders / Number(limit)),
+        totalPages: Math.ceil(totalOrders / limit),
       },
     });
   } catch (error) {
@@ -48,20 +81,30 @@ export const getAllOrders = async (req, res, next) => {
   }
 };
 
-// Get one customer's order (Admin only)
+// GET ONE CUSTOMER ORDER
 export const getAdminOrderById = async (req, res, next) => {
   try {
-    const order = await Order.findById(req.params.id)
-      .populate("user", "name email");
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order ID.",
+      });
+    }
+
+    const order = await Order.findById(id)
+      .populate("user", "name email")
+      .lean();
 
     if (!order) {
       return res.status(404).json({
         success: false,
-        message: "Order not found",
+        message: "Order not found.",
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data: order,
     });
@@ -78,58 +121,104 @@ const allowedStatuses = [
   "cancelled",
 ];
 
+const transitions = {
+  placed: ["confirmed", "cancelled"],
+  confirmed: ["processing", "cancelled"],
+  processing: ["shipped", "cancelled"],
+  shipped: ["delivered"],
+  delivered: [],
+  cancelled: [],
+};
+
+// UPDATE ORDER STATUS
 export const updateOrderStatus = async (req, res, next) => {
+  const session = await mongoose.startSession();
+
   try {
+    const { id } = req.params;
     const { orderStatus } = req.body;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order ID.",
+      });
+    }
 
     if (!allowedStatuses.includes(orderStatus)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid order status",
+        message: "Invalid order status.",
       });
     }
 
-    const order = await Order.findById(req.params.id);
+    let updatedOrder;
 
-    if (!order) {
-      return res.status(404).json({
-        success: false,
-        message: "Order not found",
-      });
-    }
+    await session.withTransaction(async () => {
+      const order = await Order.findById(id).session(session);
 
-    const transitions = {
-      placed: ["confirmed", "cancelled"],
-      confirmed: ["processing", "cancelled"],
-      processing: ["shipped", "cancelled"],
-      shipped: ["delivered"],
-      delivered: [],
-      cancelled: [],
-    };
+      if (!order) {
+        const error = new Error("Order not found.");
+        error.statusCode = 404;
+        throw error;
+      }
 
-    if (!transitions[order.orderStatus]?.includes(orderStatus)) {
-      return res.status(400).json({
-        success: false,
-        message: `Cannot change order from ${order.orderStatus} to ${orderStatus}`,
-      });
-    }
+      if (!transitions[order.orderStatus]?.includes(orderStatus)) {
+        const error = new Error(
+          `Cannot change order from ${order.orderStatus} to ${orderStatus}.`
+        );
+        error.statusCode = 400;
+        throw error;
+      }
 
-   order.orderStatus = orderStatus;
+      // Paid Razorpay orders must go through refund processing.
+      if (
+        orderStatus === "cancelled" &&
+        order.paymentMethod === "razorpay" &&
+        order.paymentStatus === "paid"
+      ) {
+        const error = new Error(
+          "Paid online orders require refund processing before cancellation."
+        );
+        error.statusCode = 409;
+        throw error;
+      }
 
-order.statusHistory.push({
-  status: orderStatus,
-  updatedAt: new Date(),
-  note: `Order status changed to ${orderStatus}`,
-});
+      if (orderStatus === "cancelled") {
+        const released = await releaseOrderInventory(
+          order,
+          session,
+          "Order cancelled by admin."
+        );
 
-await order.save();
+        if (!released) {
+          const error = new Error("Inventory was already released or the order changed. Please refresh.");
+          error.statusCode = 409;
+          throw error;
+        }
 
-    res.status(200).json({
+        updatedOrder = await Order.findById(id).session(session);
+      } else {
+        order.orderStatus = orderStatus;
+        order.statusHistory.push({
+          status: orderStatus,
+          updatedAt: new Date(),
+          note: `Order status changed to ${orderStatus} by admin.`,
+        });
+        await order.save({ session });
+        updatedOrder = order;
+      }
+
+    });
+
+    return res.status(200).json({
       success: true,
-      message: "Order status updated successfully",
-      data: order,
+      message: "Order status updated successfully.",
+      data: updatedOrder,
     });
   } catch (error) {
     next(error);
+  } finally {
+    await session.endSession();
   }
 };

@@ -138,7 +138,7 @@ export async function getMe(req, res) {
 }
 
 export async function logout(req, res) {
-  const { maxAge, ...clearOptions } = getCookieOptions();
+  const { maxAge: _maxAge, ...clearOptions } = getCookieOptions();
   res.clearCookie(COOKIE_NAME, clearOptions);
 
   return res.status(200).json({

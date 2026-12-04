@@ -1,5 +1,6 @@
 
 import { Routes, Route } from "react-router-dom";
+
 import AdminInventory from "./pages/AdminInventory";
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -23,7 +24,7 @@ import AdminReturns from "./pages/AdminReturns";
 import ComparePage from "./pages/ComparePage";
 import CompareBar from "./components/CompareBar";
 
-import { useCart } from "./context/CartContext";
+import { useCart } from "./hooks/useCart";
 
 import "./App.css";
 
@@ -32,123 +33,129 @@ function App() {
 
   return (
     <div className="app">
-      <Navbar cartCount={cartCount} />
+        <Navbar cartCount={cartCount} />
 
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route
-  path="/admin/products"
-  element={
-    <ProtectedRoute allowedRoles={["admin"]}>
-      <AdminProducts />
-    </ProtectedRoute>
-  }
-/>
-        <Route path="/products" element={<Products />} />
-        <Route path="/compare" element={<ComparePage />} />
-           <Route
-  path="/checkout"
-  element={
-    <ProtectedRoute>
-      <Checkout />
-    </ProtectedRoute>
-  }
-/>
+        <Routes>
+          <Route path="/" element={<Home />} />
 
-<Route
-  path="/admin/inventory"
-  element={
-    <ProtectedRoute allowedRoles={["admin"]}>
-      <AdminInventory />
-    </ProtectedRoute>
-  }
-/>
+          <Route
+            path="/admin/products"
+            element={
+              <ProtectedRoute allowedRoles={["admin"]}>
+                <AdminProducts />
+              </ProtectedRoute>
+            }
+          />
 
-<Route
-  path="/admin/analytics"
-  element={
-    <ProtectedRoute allowedRoles={["admin"]}>
-      <AdminAnalytics />
-    </ProtectedRoute>
-  }
-/>
-<Route
-  path="/admin/customers"
-  element={
-    <ProtectedRoute allowedRoles={["admin"]}>
-      <AdminCustomers />
-    </ProtectedRoute>
-  }
-/>
-<Route
-  path="/admin/returns"
-  element={
-    <ProtectedRoute allowedRoles={["admin"]}>
-      <AdminReturns />
-    </ProtectedRoute>
-  }
-/>
-<Route
-  path="/orders"
-  element={
-    <ProtectedRoute>
-      <MyOrders />
-    </ProtectedRoute>
-  }
-/>
-<Route
-  path="/admin/orders"
-  element={
-    <ProtectedRoute allowedRoles={["admin"]}>
-      <AdminOrders />
-    </ProtectedRoute>
-  }
-/>
- <Route
-  path="/orders/:id"
-  element={
-    <ProtectedRoute>
-      <OrderDetails />
-    </ProtectedRoute>
-  }
-/>
-        <Route
-          path="/products/:id"
-          element={<ProductDetails />}
-        />
+          <Route path="/products" element={<Products />} />
 
-        <Route
-          path="/cart"
-          element={
-            <ProtectedRoute>
-              <CartPage />
-            </ProtectedRoute>
-          }
-        />
-       <Route
-  path="/wishlist"
-  element={
-    <ProtectedRoute>
-      <WishlistPage />
-    </ProtectedRoute>
-  }
-/>
-        <Route path="/login" element={<Login />} />
+          <Route path="/products/:id" element={<ProductDetails />} />
 
-        <Route
-          path="/register"
-          element={<Register />}
-        />
+          <Route path="/compare" element={<ComparePage />} />
 
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+          <Route
+            path="/checkout"
+            element={
+              <ProtectedRoute>
+                <Checkout />
+              </ProtectedRoute>
+            }
+          />
 
-      <footer className="footer">
-        <p>© 2026 ShopGenius AI. All rights reserved.</p>
-      </footer>
+          <Route
+            path="/admin/inventory"
+            element={
+              <ProtectedRoute allowedRoles={["admin"]}>
+                <AdminInventory />
+              </ProtectedRoute>
+            }
+          />
 
-      <CompareBar />
-      <Chatbot />
+          <Route
+            path="/admin/analytics"
+            element={
+              <ProtectedRoute allowedRoles={["admin"]}>
+                <AdminAnalytics />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/customers"
+            element={
+              <ProtectedRoute allowedRoles={["admin"]}>
+                <AdminCustomers />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/returns"
+            element={
+              <ProtectedRoute allowedRoles={["admin"]}>
+                <AdminReturns />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/orders"
+            element={
+              <ProtectedRoute>
+                <MyOrders />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/orders"
+            element={
+              <ProtectedRoute allowedRoles={["admin"]}>
+                <AdminOrders />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/orders/:id"
+            element={
+              <ProtectedRoute>
+                <OrderDetails />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/cart"
+            element={
+              <ProtectedRoute>
+                <CartPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/wishlist"
+            element={
+              <ProtectedRoute>
+                <WishlistPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route path="/login" element={<Login />} />
+
+          <Route path="/register" element={<Register />} />
+
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+
+        <footer className="footer">
+          <p>© 2026 ShopGenius AI. All rights reserved.</p>
+        </footer>
+
+        <CompareBar />
+        <Chatbot />
     </div>
   );
 }

@@ -15,3 +15,4 @@ function ProductSkeleton() {
 }
 
 export default ProductSkeleton;
+

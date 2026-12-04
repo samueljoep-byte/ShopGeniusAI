@@ -15,7 +15,7 @@ function RecommendedProducts() {
           await recommendationService.getRecommendations();
 
         setProducts(result.data.recommendations || []);
-      } catch (err) {
+      } catch {
         setError("Unable to load recommendations.");
       } finally {
         setLoading(false);
@@ -75,3 +75,4 @@ function RecommendedProducts() {
 }
 
 export default RecommendedProducts;
+

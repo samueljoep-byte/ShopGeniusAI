@@ -1,3 +1,4 @@
+
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -57,8 +58,7 @@ app.use(
   })
 );
 
-// For cookie-authenticated browser requests, verify the Origin header on
-// state-changing methods. This is a CSRF defense alongside SameSite cookies.
+// Reject cross-origin browser requests that modify server state.
 // Non-browser requests without an Origin header remain supported.
 app.use((req, res, next) => {
   const origin = req.get("Origin");
@@ -78,7 +78,19 @@ app.use((req, res, next) => {
 });
 
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
-app.use(express.json({ limit: "1mb" }));
+
+// Capture the original Razorpay webhook body before JSON parsing changes it.
+app.use(
+  express.json({
+    limit: "1mb",
+    verify: (req, res, buf) => {
+      if (req.originalUrl.split("?")[0] === "/api/v1/payments/webhook") {
+        req.rawBody = Buffer.from(buf);
+      }
+    }
+  })
+);
+
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
 app.use(sanitizeMongo);

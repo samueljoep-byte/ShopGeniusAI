@@ -124,3 +124,4 @@ function Cart({ cart, onUpdateQuantity, onRemove }) {
 }
 
 export default Cart;
+

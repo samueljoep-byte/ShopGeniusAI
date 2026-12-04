@@ -1,7 +1,14 @@
 
 import "dotenv/config";
 
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+} from "vitest";
+
 import request from "supertest";
 import mongoose from "mongoose";
 
@@ -9,7 +16,15 @@ import app from "../src/app.js";
 import { connectDB } from "../src/config/database.js";
 
 beforeAll(async () => {
-  await connectDB();
+  if (!process.env.TEST_MONGODB_URI) {
+    throw new Error(
+      "TEST_MONGODB_URI is missing. Configure it in backend/.env."
+    );
+  }
+
+  await connectDB(process.env.TEST_MONGODB_URI, {
+    dbName: "shopgenius_ai_test",
+  });
 }, 30000);
 
 afterAll(async () => {

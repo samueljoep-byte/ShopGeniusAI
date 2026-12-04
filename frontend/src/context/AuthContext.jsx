@@ -1,32 +1,38 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState
-} from "react";
 
+import { useEffect, useState } from "react";
 import api from "../services/api";
-
-const AuthContext = createContext(null);
+import AuthContext from "./authContextStore";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Check whether the browser already has a valid login cookie.
   useEffect(() => {
+    let cancelled = false;
+
     async function checkAuthentication() {
       try {
         const response = await api.get("/auth/me");
-        setUser(response.data.data.user);
+
+        if (!cancelled) {
+          setUser(response.data.data.user);
+        }
       } catch {
-        setUser(null);
+        if (!cancelled) {
+          setUser(null);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     checkAuthentication();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function login(email, password) {
@@ -36,7 +42,6 @@ export function AuthProvider({ children }) {
     });
 
     setUser(response.data.data.user);
-
     return response.data.data.user;
   }
 
@@ -48,7 +53,6 @@ export function AuthProvider({ children }) {
     });
 
     setUser(response.data.data.user);
-
     return response.data.data.user;
   }
 
@@ -74,14 +78,4 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-
-  if (!context) {
-    throw new Error("useAuth must be used inside AuthProvider");
-  }
-
-  return context;
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useWishlist } from "../hooks/useWishlist";
 import ProductImage from "../components/ProductImage";
-import { useWishlist } from "../context/WishlistContext";
 
 function WishlistPage() {
   const {
@@ -186,3 +186,4 @@ function WishlistPage() {
 }
 
 export default WishlistPage;
+

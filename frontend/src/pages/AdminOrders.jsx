@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+
+import { useCallback, useEffect, useState } from "react";
 import adminOrderService from "../services/adminOrderService.js";
 
 const statuses = [
@@ -9,6 +10,14 @@ const statuses = [
   "cancelled",
 ];
 
+// Keep API fetching separate from React state updates.
+async function requestOrders(filter) {
+  const params = filter === "all" ? {} : { status: filter };
+  const response = await adminOrderService.getAllOrders(params);
+
+  return response.data || [];
+}
+
 function AdminOrders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -16,15 +25,14 @@ function AdminOrders() {
   const [filter, setFilter] = useState("all");
   const [updatingId, setUpdatingId] = useState(null);
 
-  const fetchOrders = async () => {
+  // Used by manual refresh and after a successful status update.
+  const fetchOrders = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
 
-      const params = filter === "all" ? {} : { status: filter };
-      const response = await adminOrderService.getAllOrders(params);
-
-      setOrders(response.data || []);
+      const data = await requestOrders(filter);
+      setOrders(data);
     } catch (err) {
       setError(
         err.response?.data?.message || "Failed to load orders."
@@ -32,15 +40,50 @@ function AdminOrders() {
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchOrders();
   }, [filter]);
+
+  // Automatically load orders when the filter changes.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadOrders() {
+      try {
+        setError("");
+
+        const data = await requestOrders(filter);
+
+        if (!cancelled) {
+          setOrders(data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err.response?.data?.message || "Failed to load orders."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadOrders();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filter]);
+
+  const handleFilterChange = (value) => {
+    setLoading(true);
+    setFilter(value);
+  };
 
   const handleStatusChange = async (orderId, newStatus) => {
     try {
       setUpdatingId(orderId);
+      setError("");
 
       await adminOrderService.updateOrderStatus(
         orderId,
@@ -48,23 +91,33 @@ function AdminOrders() {
       );
 
       await fetchOrders();
-      alert("Order status updated successfully!");
+
+      window.alert("Order status updated successfully!");
     } catch (err) {
-      alert(
+      window.alert(
         err.response?.data?.message ||
-        "Unable to update order status."
+          "Unable to update order status."
       );
     } finally {
       setUpdatingId(null);
     }
   };
 
-  const formatDate = (date) =>
-    new Date(date).toLocaleDateString("en-IN", {
+  const formatDate = (date) => {
+    if (!date) return "—";
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "—";
+    }
+
+    return parsedDate.toLocaleDateString("en-IN", {
       day: "2-digit",
       month: "short",
       year: "numeric",
     });
+  };
 
   const formatPrice = (amount) =>
     new Intl.NumberFormat("en-IN", {
@@ -86,22 +139,14 @@ function AdminOrders() {
     return colors[status] || "bg-gray-100 text-gray-700";
   };
 
-  if (loading) {
-    return (
-      <div className="p-8 text-center">
-        Loading customer orders...
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
       <div className="mx-auto max-w-7xl">
-
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900">
             Order Management
           </h1>
+
           <p className="mt-2 text-gray-500">
             View and manage customer orders.
           </p>
@@ -112,37 +157,60 @@ function AdminOrders() {
             <p className="text-sm text-gray-500">
               Total orders displayed
             </p>
+
             <p className="text-2xl font-bold">
               {orders.length}
             </p>
           </div>
 
-          <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2"
-          >
-            <option value="all">All Orders</option>
-            <option value="placed">Placed</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="processing">Processing</option>
-            <option value="shipped">Shipped</option>
-            <option value="delivered">Delivered</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={fetchOrders}
+              disabled={loading}
+              className="rounded-lg border bg-white px-4 py-2 disabled:opacity-50"
+            >
+              Refresh
+            </button>
+
+            <select
+              value={filter}
+              onChange={(event) =>
+                handleFilterChange(event.target.value)
+              }
+              className="rounded-lg border border-gray-300 bg-white px-4 py-2"
+              aria-label="Filter orders by status"
+            >
+              <option value="all">All Orders</option>
+              <option value="placed">Placed</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="processing">Processing</option>
+              <option value="shipped">Shipped</option>
+              <option value="delivered">Delivered</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
         </div>
 
         {error && (
-          <div className="mb-5 rounded-lg bg-red-100 p-4 text-red-700">
+          <div
+            role="alert"
+            className="mb-5 rounded-lg bg-red-100 p-4 text-red-700"
+          >
             {error}
           </div>
         )}
 
-        {orders.length === 0 ? (
+        {loading ? (
+          <div className="rounded-xl bg-white p-10 text-center shadow-sm">
+            Loading customer orders...
+          </div>
+        ) : orders.length === 0 ? (
           <div className="rounded-xl bg-white p-10 text-center shadow-sm">
             <h2 className="text-xl font-semibold">
               No orders found
             </h2>
+
             <p className="mt-2 text-gray-500">
               Customer orders will appear here.
             </p>
@@ -176,6 +244,7 @@ function AdminOrders() {
                       <div className="font-medium">
                         {order.user?.name || "Customer"}
                       </div>
+
                       <div className="text-xs text-gray-500">
                         {order.user?.email || ""}
                       </div>
@@ -186,9 +255,12 @@ function AdminOrders() {
                     </td>
 
                     <td className="p-4">
-                      <div>{order.paymentMethod?.toUpperCase()}</div>
+                      <div>
+                        {order.paymentMethod?.toUpperCase() || "—"}
+                      </div>
+
                       <div className="text-xs text-gray-500">
-                        {order.paymentStatus}
+                        {order.paymentStatus || "—"}
                       </div>
                     </td>
 
@@ -215,13 +287,14 @@ function AdminOrders() {
                         <select
                           value=""
                           disabled={updatingId === order._id}
-                          onChange={(e) =>
+                          onChange={(event) =>
                             handleStatusChange(
                               order._id,
-                              e.target.value
+                              event.target.value
                             )
                           }
                           className="rounded-lg border border-gray-300 p-2"
+                          aria-label={`Change status for order ${order._id}`}
                         >
                           <option value="">
                             {updatingId === order._id
@@ -230,10 +303,7 @@ function AdminOrders() {
                           </option>
 
                           {statuses.map((status) => (
-                            <option
-                              key={status}
-                              value={status}
-                            >
+                            <option key={status} value={status}>
                               {status}
                             </option>
                           ))}
@@ -252,3 +322,4 @@ function AdminOrders() {
 }
 
 export default AdminOrders;
+

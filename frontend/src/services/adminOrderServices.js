@@ -22,3 +22,4 @@ const adminOrderService = {
 };
 
 export default adminOrderService;
+

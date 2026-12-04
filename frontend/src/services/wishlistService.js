@@ -24,3 +24,4 @@ export async function clearWishlist() {
   const response = await api.delete("/wishlist");
   return response.data;
 }
+

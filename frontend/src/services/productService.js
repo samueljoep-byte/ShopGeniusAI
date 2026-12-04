@@ -1,3 +1,4 @@
+
 import api from "./api";
 
 // Get all products with optional filters
@@ -30,14 +31,13 @@ export async function deleteProduct(id) {
   return response.data;
 }
 
-// Replace the demo catalogue (separate, explicit admin action)
+// Add missing demo products (does not replace the catalogue)
 export async function bulkImportProducts() {
   const response = await api.post("/products/bulk-import");
   return response.data;
 }
 
-// Find close model-name photo matches and update only image fields.
-// This never creates, deletes, deactivates, or reprices products.
+// Repair product image fields
 export async function repairProductImages({ limit = 30, page = 1 } = {}) {
   const response = await api.post("/products/images/repair", null, {
     params: { dryRun: false, limit, page }
@@ -45,8 +45,7 @@ export async function repairProductImages({ limit = 30, page = 1 } = {}) {
   return response.data;
 }
 
- 
-// Sync only verified specification/image metadata into existing catalogue records.
+// Sync verified specifications and image metadata
 export async function syncCatalogueSpecifications() {
   const response = await api.post("/products/specifications/sync");
   return response.data;
